@@ -146,6 +146,12 @@ export {
 } from "./kilocode.js";
 export { discoverVercelAiGatewayModels, VERCEL_AI_GATEWAY_BASE_URL } from "./vercel-ai-gateway.js";
 export {
+  DEEPINFRA_BASE_URL,
+  DEEPINFRA_DEFAULT_MODEL_REF,
+  DEEPINFRA_MODEL_CATALOG,
+  discoverDeepInfraModels,
+} from "./deepinfra.js";
+export {
   buildModelStudioDefaultModelDefinition,
   buildModelStudioModelDefinition,
   MODELSTUDIO_CN_BASE_URL,
