@@ -6,6 +6,10 @@ import {
   isDiscordExecApprovalClientEnabled,
 } from "../../plugin-sdk/discord-surface.js";
 import {
+  isFeishuExecApprovalApprover,
+  isFeishuExecApprovalClientEnabled,
+} from "../../../extensions/feishu/api.js";
+import {
   isTelegramExecApprovalApprover,
   isTelegramExecApprovalClientEnabled,
 } from "../../plugin-sdk/telegram-runtime.js";
@@ -204,6 +208,27 @@ export const handleApproveCommand: CommandHandler = async (params, allowTextComm
       shouldContinue: false,
       reply: { text: "❌ You are not authorized to approve plugin requests on Discord." },
     };
+  }
+
+  if (params.command.channel === "feishu") {
+    if (!isFeishuExecApprovalClientEnabled({ cfg: params.cfg, accountId: params.ctx.AccountId })) {
+      return {
+        shouldContinue: false,
+        reply: { text: "❌ Feishu exec approvals are not enabled for this bot account." },
+      };
+    }
+    if (
+      !isFeishuExecApprovalApprover({
+        cfg: params.cfg,
+        accountId: params.ctx.AccountId,
+        senderId: params.command.senderId,
+      })
+    ) {
+      return {
+        shouldContinue: false,
+        reply: { text: "❌ You are not authorized to approve exec requests on Feishu." },
+      };
+    }
   }
 
   const missingScope = requireGatewayClientScopeForInternalChannel(params, {
