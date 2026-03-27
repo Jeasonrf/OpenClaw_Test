@@ -163,6 +163,7 @@ export const GENERATED_BUNDLED_PLUGIN_METADATA = [
       built: "index.js",
     },
     publicSurfaceArtifacts: [
+      "api.js",
       "cli-backend.js",
       "cli-migration.js",
       "cli-shared.js",
@@ -5402,7 +5403,14 @@ export const GENERATED_BUNDLED_PLUGIN_METADATA = [
       source: "./index.ts",
       built: "index.js",
     },
-    publicSurfaceArtifacts: ["login.js", "models-defaults.js", "models.js", "token.js", "usage.js"],
+    publicSurfaceArtifacts: [
+      "api.js",
+      "login.js",
+      "models-defaults.js",
+      "models.js",
+      "token.js",
+      "usage.js",
+    ],
     packageName: "@openclaw/github-copilot-provider",
     packageVersion: "2026.3.26",
     packageDescription: "OpenClaw GitHub Copilot provider plugin",
