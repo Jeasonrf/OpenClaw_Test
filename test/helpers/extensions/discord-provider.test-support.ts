@@ -45,14 +45,18 @@ type ProviderMonitorTestMocks = {
     (params?: { cfg?: unknown; agentIds?: string[] }) => unknown[]
   >;
   monitorLifecycleMock: Mock<(params: { threadBindings: { stop: () => void } }) => Promise<void>>;
-  rememberDiscordManagedBotIdentityMock: Mock<() => void>;
+  rememberDiscordManagedBotIdentityMock: Mock<
+    (params: { botUserId: string; accountId: string }) => void
+  >;
   resolveDiscordAccountMock: Mock<
     (params?: { cfg?: unknown; accountId?: string | null; token?: string | null }) => unknown
   >;
   resolveDiscordAllowlistConfigMock: Mock<() => Promise<unknown>>;
   resolveNativeCommandsEnabledMock: Mock<(params?: unknown) => boolean>;
   resolveNativeSkillsEnabledMock: Mock<(params?: unknown) => boolean>;
-  forgetDiscordManagedBotIdentityMock: Mock<() => void>;
+  forgetDiscordManagedBotIdentityMock: Mock<
+    (params: { botUserId?: string | null; accountId?: string | null }) => void
+  >;
   isVerboseMock: Mock<() => boolean>;
   shouldLogVerboseMock: Mock<() => boolean>;
   voiceRuntimeModuleLoadedMock: Mock<() => void>;
