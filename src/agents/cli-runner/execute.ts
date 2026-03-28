@@ -223,10 +223,13 @@ export async function executePreparedCliRun(
               "For Claude Code, prefer --permission-mode bypassPermissions --print.",
             ].join(" ");
             enqueueSystemEvent(stallNotice, {
-              sessionKey: resolveEventSessionKey(params.sessionKey),
+              sessionKey: resolveEventSessionKey(
+                params.sessionKey,
+                params.config?.session?.mainKey,
+              ),
             });
             requestHeartbeatNow(
-              scopedHeartbeatWakeOptions(params.sessionKey, { reason: "cli:watchdog:stall" }),
+              scopedHeartbeatWakeOptions(params.sessionKey, { reason: "cli:watchdog:stall" }, params.config?.session?.mainKey),
             );
           }
           throw new FailoverError(timeoutReason, {

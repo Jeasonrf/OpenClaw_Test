@@ -37,6 +37,7 @@ function normalizeToken(value: string | undefined | null): string {
 export function scopedHeartbeatWakeOptions<T extends object>(
   sessionKey: string,
   wakeOptions: T,
+  mainKey?: string,
 ): T | (T & { sessionKey: string }) {
   if (!parseAgentSessionKey(sessionKey)) {
     return wakeOptions;
@@ -47,7 +48,7 @@ export function scopedHeartbeatWakeOptions<T extends object>(
     // unscoped wakes from fanning out to all agents.
     const parsed = parseAgentSessionKey(sessionKey);
     if (parsed) {
-      const agentMainKey = buildAgentMainSessionKey({ agentId: parsed.agentId });
+      const agentMainKey = buildAgentMainSessionKey({ agentId: parsed.agentId, mainKey });
       return { ...wakeOptions, sessionKey: agentMainKey };
     }
     return wakeOptions;
@@ -59,15 +60,18 @@ export function scopedHeartbeatWakeOptions<T extends object>(
  * Resolve the event-enqueue session key. For cron sessions, remap to the
  * agent's main session key so heartbeat can find the events.
  *
- * Note: uses the default main key ("main"). Setups with a custom
- * session.mainKey are not supported for cron event remapping — callers
- * in this path do not have config access.
+ * @param mainKey — The configured session.mainKey. Defaults to "main" if
+ *   not provided. Pass this from config to support custom main key setups
+ *   (e.g., session.mainKey: "captain").
  */
-export function resolveEventSessionKey(sessionKey: string): string {
+export function resolveEventSessionKey(
+  sessionKey: string,
+  mainKey?: string,
+): string {
   if (isCronSessionKey(sessionKey)) {
     const parsed = parseAgentSessionKey(sessionKey);
     if (parsed) {
-      return buildAgentMainSessionKey({ agentId: parsed.agentId });
+      return buildAgentMainSessionKey({ agentId: parsed.agentId, mainKey });
     }
   }
   return sessionKey;
