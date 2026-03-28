@@ -1,5 +1,5 @@
-import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { resolveUserPath } from "../utils.js";
 
 const hoisted = vi.hoisted(() => ({
   resolveRuntimePluginRegistry: vi.fn(),
@@ -10,8 +10,6 @@ vi.mock("../plugins/loader.js", () => ({
 }));
 
 describe("ensureRuntimePluginsLoaded", () => {
-  const expectedWorkspaceDir = resolve("/tmp/workspace");
-
   beforeEach(() => {
     hoisted.resolveRuntimePluginRegistry.mockReset();
     hoisted.resolveRuntimePluginRegistry.mockReturnValue(undefined);
@@ -42,7 +40,7 @@ describe("ensureRuntimePluginsLoaded", () => {
 
     expect(hoisted.resolveRuntimePluginRegistry).toHaveBeenCalledWith({
       config: {} as never,
-      workspaceDir: expectedWorkspaceDir,
+      workspaceDir: resolveUserPath("/tmp/workspace"),
       runtimeOptions: {
         allowGatewaySubagentBinding: true,
       },

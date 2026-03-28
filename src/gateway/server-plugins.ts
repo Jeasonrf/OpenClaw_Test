@@ -319,8 +319,9 @@ function resolvePluginSubagentIdempotencyKey(params: {
   if (provided) {
     return provided;
   }
-  // The gateway `agent` schema requires a non-empty idempotencyKey, so plugin
-  // callers that omit one get a per-call synthetic key instead of schema failure.
+  // Gateway-backed agent runs require a non-empty idempotency key. When plugin
+  // callers omit one, mint a fresh per-call key so each invocation still maps
+  // to a distinct run instead of failing schema validation.
   return `plugin-subagent:${params.method}:${params.sessionKey}:${randomUUID()}`;
 }
 

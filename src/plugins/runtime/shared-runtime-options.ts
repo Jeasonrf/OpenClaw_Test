@@ -36,8 +36,9 @@ export function clearSharedPluginRuntimeOptions(): void {
 export function getPluginRuntimeCapabilityKey(
   options?: CreatePluginRuntimeOptions,
 ): Record<string, boolean> {
-  // Shared runtime options are expected to supply either an explicit subagent
-  // or the gateway-binding flag, but not both at once.
+  // Current callers resolve either an explicit `subagent` runtime or
+  // `allowGatewaySubagentBinding`, not both at once. Keep both booleans in the
+  // cache key so a future mixed state cannot collide silently with either mode.
   return {
     subagent: Boolean(options?.subagent),
     gatewaySubagentBinding: options?.allowGatewaySubagentBinding === true,
