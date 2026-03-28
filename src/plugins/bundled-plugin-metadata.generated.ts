@@ -17154,6 +17154,7 @@ export const GENERATED_BUNDLED_PLUGIN_METADATA = [
       source: "./index.ts",
       built: "index.js",
     },
+    publicSurfaceArtifacts: ["speech-provider.js", "tts.js"],
     packageName: "@openclaw/typecast-speech",
     packageVersion: "2026.3.24",
     packageDescription: "OpenClaw Typecast speech plugin",
