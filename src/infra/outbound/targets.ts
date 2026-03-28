@@ -122,15 +122,21 @@ export function resolveSessionDeliveryTarget(params: {
   const lastChannel = hasTurnSourceChannel ? params.turnSourceChannel : sessionLastChannel;
   const lastTo = hasTurnSourceChannel ? params.turnSourceTo : context?.to;
   const lastAccountId = hasTurnSourceChannel ? params.turnSourceAccountId : context?.accountId;
-  // For threadId, fall back to the session's stored threadId even when a turn-source channel is
-  // set, provided no explicit turn-source threadId was given AND the turn-source channel matches
-  // the session's last channel. Channel, to, and accountId must not fall back (mutable, can race).
-  // ThreadId is stamped at inbound-message time and tied to the forum topic — it does not change
-  // between concurrent messages on the same channel, so falling back here is safe and required to
-  // reply into the correct Telegram forum topic thread.
+  // For threadId, fall back to the session's stored threadId only when no explicit turn-source
+  // threadId was given AND the turn-source identifies the exact same conversation (same channel AND
+  // same `to` address). Channel, to, and accountId must not fall back (mutable, can race). ThreadId
+  // is stamped at inbound-message time and tied to the forum topic — it does not change between
+  // concurrent messages on the same conversation, so inheriting it here is safe and required to
+  // reply into the correct Telegram forum topic thread. Requiring an exact channel+to match prevents
+  // a stale lastThreadId from a concurrent message on a different chat (same channel, different to)
+  // from being attached to this reply.
+  const turnSourceMatchesSession =
+    hasTurnSourceChannel &&
+    params.turnSourceChannel === sessionLastChannel &&
+    params.turnSourceTo === context?.to;
   const lastThreadId = hasTurnSourceThreadId
     ? params.turnSourceThreadId
-    : hasTurnSourceChannel && params.turnSourceChannel !== sessionLastChannel
+    : hasTurnSourceChannel && !turnSourceMatchesSession
       ? undefined
       : context?.threadId;
 
