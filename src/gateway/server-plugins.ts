@@ -8,7 +8,7 @@ import { loadOpenClawPlugins } from "../plugins/loader.js";
 import { getPluginRuntimeGatewayRequestScope } from "../plugins/runtime/gateway-request-scope.js";
 import type { PluginRuntime } from "../plugins/runtime/types.js";
 import { resolveGlobalSingleton } from "../shared/global-singleton.js";
-import { abortTrackedRunById } from "./chat-abort.js";
+import { abortTrackedRunById, normalizeOptionalTrackedText } from "./chat-abort.js";
 import { ADMIN_SCOPE, WRITE_SCOPE } from "./method-scopes.js";
 import { GATEWAY_CLIENT_IDS, GATEWAY_CLIENT_MODES } from "./protocol/client-info.js";
 import type { ErrorShape } from "./protocol/index.js";
@@ -241,11 +241,6 @@ function hasAdminScope(client: GatewayRequestOptions["client"] | null | undefine
   return scopes.includes(ADMIN_SCOPE);
 }
 
-function normalizeOptionalOwnershipText(value?: string | null): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed || undefined;
-}
-
 function canClientAbortTrackedAgentRun(params: {
   client: GatewayRequestOptions["client"] | undefined;
   active: { ownerConnId?: string; ownerDeviceId?: string };
@@ -253,16 +248,16 @@ function canClientAbortTrackedAgentRun(params: {
   if (hasAdminScope(params.client)) {
     return true;
   }
-  const ownerDeviceId = normalizeOptionalOwnershipText(params.active.ownerDeviceId);
-  const ownerConnId = normalizeOptionalOwnershipText(params.active.ownerConnId);
+  const ownerDeviceId = normalizeOptionalTrackedText(params.active.ownerDeviceId);
+  const ownerConnId = normalizeOptionalTrackedText(params.active.ownerConnId);
   if (!ownerDeviceId && !ownerConnId) {
     return true;
   }
-  const requesterDeviceId = normalizeOptionalOwnershipText(params.client?.connect?.device?.id);
+  const requesterDeviceId = normalizeOptionalTrackedText(params.client?.connect?.device?.id);
   if (ownerDeviceId && requesterDeviceId && ownerDeviceId === requesterDeviceId) {
     return true;
   }
-  const requesterConnId = normalizeOptionalOwnershipText(params.client?.connId);
+  const requesterConnId = normalizeOptionalTrackedText(params.client?.connId);
   if (ownerConnId && requesterConnId && ownerConnId === requesterConnId) {
     return true;
   }

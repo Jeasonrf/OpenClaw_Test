@@ -4,6 +4,7 @@ import path from "node:path";
 import { CURRENT_SESSION_VERSION } from "@mariozechner/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MsgContext } from "../../auto-reply/templating.js";
+import { abortTrackedRunById } from "../chat-abort.js";
 import {
   GATEWAY_CLIENT_CAPS,
   GATEWAY_CLIENT_MODES,
@@ -240,6 +241,7 @@ function createChatContext(): Pick<
   | "chatAbortControllers"
   | "chatRunBuffers"
   | "chatDeltaSentAt"
+  | "chatDeltaLastBroadcastLen"
   | "chatAbortedRuns"
   | "removeChatRun"
   | "dedupe"
@@ -253,6 +255,7 @@ function createChatContext(): Pick<
     chatAbortControllers: new Map(),
     chatRunBuffers: new Map(),
     chatDeltaSentAt: new Map(),
+    chatDeltaLastBroadcastLen: new Map(),
     chatAbortedRuns: new Map(),
     removeChatRun: vi.fn(),
     dedupe: new Map(),
@@ -507,6 +510,62 @@ describe("chat directive tag stripping for non-streaming final payloads", () => 
       runId: "idem-chat-agent-collision",
     });
     expect(mockState.lastDispatchCtx).toBeUndefined();
+  });
+
+  it("preserves a replacement tracked entry when an aborted chat send settles later", async () => {
+    createTranscriptFixture("openclaw-chat-send-cleanup-identity-");
+    mockState.finalText = "ok";
+    let releaseSave = () => {};
+    mockState.saveMediaWait = new Promise<void>((resolve) => {
+      releaseSave = resolve;
+    });
+    const respond = vi.fn();
+    const context = createChatContext();
+
+    await runNonStreamingChatSend({
+      context,
+      respond,
+      idempotencyKey: "idem-chat-cleanup-race",
+      message: "hold this send open",
+      requestParams: {
+        attachments: [
+          {
+            mimeType: "image/png",
+            content:
+              "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aYoYAAAAASUVORK5CYII=",
+          },
+        ],
+      },
+      expectBroadcast: false,
+      waitForCompletion: false,
+    });
+
+    expect(
+      abortTrackedRunById(context as Parameters<typeof abortTrackedRunById>[0], {
+        runId: "idem-chat-cleanup-race",
+        sessionKey: "main",
+        stopReason: "test",
+      }),
+    ).toEqual({ aborted: true });
+
+    const replacementEntry = {
+      kind: "agent" as const,
+      controller: new AbortController(),
+      sessionId: "sess-agent-replacement",
+      sessionKey: "main",
+      startedAtMs: Date.now(),
+      expiresAtMs: Date.now() + 10_000,
+    };
+    context.chatAbortControllers.set("idem-chat-cleanup-race", replacementEntry);
+
+    releaseSave();
+    await waitForAssertion(() => {
+      expect(context.dedupe.get("chat:idem-chat-cleanup-race")?.payload).toMatchObject({
+        runId: "idem-chat-cleanup-race",
+        status: "ok",
+      });
+    });
+    expect(context.chatAbortControllers.get("idem-chat-cleanup-race")).toBe(replacementEntry);
   });
 
   it("chat.inject keeps message defined when directive tag is the only content", async () => {

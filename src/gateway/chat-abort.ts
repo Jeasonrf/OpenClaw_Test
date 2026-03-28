@@ -11,6 +11,21 @@ export type ChatAbortControllerEntry = {
   ownerDeviceId?: string;
 };
 
+export function normalizeOptionalTrackedText(value?: string | null): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed || undefined;
+}
+
+export function clearTrackedRunEntryIfOwned(
+  entries: Map<string, ChatAbortControllerEntry>,
+  runId: string,
+  controller: AbortController,
+): void {
+  if (entries.get(runId)?.controller === controller) {
+    entries.delete(runId);
+  }
+}
+
 export function isChatStopCommandText(text: string): boolean {
   return isAbortRequestText(text);
 }

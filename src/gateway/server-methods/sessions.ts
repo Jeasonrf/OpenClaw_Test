@@ -31,6 +31,7 @@ import {
 } from "../../routing/session-key.js";
 import {
   abortTrackedRunById,
+  normalizeOptionalTrackedText,
   type ChatAbortControllerEntry,
   type ChatAbortOps,
 } from "../chat-abort.js";
@@ -312,18 +313,13 @@ type SessionInterruptRequester = {
   isAdmin: boolean;
 };
 
-function normalizeOptionalAbortText(value?: string | null): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed || undefined;
-}
-
 function resolveSessionInterruptRequester(
   client: GatewayRequestHandlerOptions["client"],
 ): SessionInterruptRequester {
   const scopes = Array.isArray(client?.connect?.scopes) ? client.connect.scopes : [];
   return {
-    connId: normalizeOptionalAbortText(client?.connId),
-    deviceId: normalizeOptionalAbortText(client?.connect?.device?.id),
+    connId: normalizeOptionalTrackedText(client?.connId),
+    deviceId: normalizeOptionalTrackedText(client?.connect?.device?.id),
     isAdmin: scopes.includes(ADMIN_SCOPE),
   };
 }
@@ -335,8 +331,8 @@ function canRequesterInterruptTrackedRun(
   if (requester.isAdmin) {
     return true;
   }
-  const ownerDeviceId = normalizeOptionalAbortText(entry.ownerDeviceId);
-  const ownerConnId = normalizeOptionalAbortText(entry.ownerConnId);
+  const ownerDeviceId = normalizeOptionalTrackedText(entry.ownerDeviceId);
+  const ownerConnId = normalizeOptionalTrackedText(entry.ownerConnId);
   if (!ownerDeviceId && !ownerConnId) {
     return true;
   }

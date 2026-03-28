@@ -30,6 +30,7 @@ import {
 } from "../../utils/message-channel.js";
 import {
   abortChatRunById,
+  clearTrackedRunEntryIfOwned,
   type ChatAbortControllerEntry,
   type ChatAbortOps,
   isChatStopCommandText,
@@ -1813,7 +1814,7 @@ export const chatHandlers: GatewayRequestHandlers = {
           });
         })
         .finally(() => {
-          context.chatAbortControllers.delete(clientRunId);
+          clearTrackedRunEntryIfOwned(context.chatAbortControllers, clientRunId, abortController);
         });
     } catch (err) {
       const error = errorShape(ErrorCodes.UNAVAILABLE, String(err));
