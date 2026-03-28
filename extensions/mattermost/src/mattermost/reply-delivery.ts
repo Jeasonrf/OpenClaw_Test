@@ -1,3 +1,4 @@
+import type { LocalMediaRoot } from "openclaw/plugin-sdk/media-runtime";
 import {
   deliverTextOrMediaReply,
   resolveSendableOutboundReplyParts,
@@ -14,7 +15,7 @@ type SendMattermostMessage = (
     cfg?: OpenClawConfig;
     accountId?: string;
     mediaUrl?: string;
-    mediaLocalRoots?: readonly string[];
+    mediaLocalRoots?: readonly LocalMediaRoot[];
     replyToId?: string;
   },
 ) => Promise<unknown>;
