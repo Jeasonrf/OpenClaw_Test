@@ -12,6 +12,7 @@ import {
   normalizeModelCompat,
   type ModelDefinitionConfig,
 } from "openclaw/plugin-sdk/provider-models";
+import { logWarn } from "openclaw/plugin-sdk/text-runtime";
 import {
   buildOracleRuntimeAuthToken,
   ORACLE_MISSING_CONFIG_FILE_ERROR,
@@ -185,6 +186,19 @@ async function listOracleModels(configFile: string, profile: string, compartment
   }
 }
 
+function handleOracleCatalogDiscoveryError(error: unknown): null | undefined {
+  if (!(error instanceof Error)) {
+    return undefined;
+  }
+  if (error.message === ORACLE_MISSING_CONFIG_FILE_ERROR) {
+    return null;
+  }
+
+  const message = error.message.trim() || "unknown error";
+  logWarn(`oracle: catalog discovery failed, skipping provider: ${message}`);
+  return null;
+}
+
 export async function resolveOracleCatalogProvider(
   ctx: ProviderCatalogContext,
 ): Promise<{ provider: OracleCatalogProvider } | null> {
@@ -206,16 +220,26 @@ export async function resolveOracleCatalogProvider(
       ...storedAuthOverrides,
     });
   } catch (error) {
-    if (error instanceof Error && error.message === ORACLE_MISSING_CONFIG_FILE_ERROR) {
-      return null;
+    const handled = handleOracleCatalogDiscoveryError(error);
+    if (handled === null) {
+      return handled;
     }
     throw error;
   }
 
-  const models = (await listOracleModels(auth.configFile, auth.profile, auth.compartmentId))
-    .filter((model) => isOracleChatBaseModel(model))
-    .map((model) => buildOracleCatalogModelDefinition(model))
-    .toSorted((left, right) => left.name.localeCompare(right.name));
+  let models;
+  try {
+    models = (await listOracleModels(auth.configFile, auth.profile, auth.compartmentId))
+      .filter((model) => isOracleChatBaseModel(model))
+      .map((model) => buildOracleCatalogModelDefinition(model))
+      .toSorted((left, right) => left.name.localeCompare(right.name));
+  } catch (error) {
+    const handled = handleOracleCatalogDiscoveryError(error);
+    if (handled === null) {
+      return handled;
+    }
+    throw error;
+  }
 
   if (models.length === 0) {
     return null;

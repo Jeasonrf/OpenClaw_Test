@@ -587,6 +587,22 @@ function toOracleTextBlocks(content: unknown): OracleTextBlock[] | undefined {
   return text ? [{ type: "TEXT", text }] : undefined;
 }
 
+function isOracleToolUseBlockType(type: unknown): type is "toolUse" | "tool_use" {
+  return type === "toolUse" || type === "tool_use";
+}
+
+function isOracleToolCallBlockType(
+  type: unknown,
+): type is "functionCall" | "function_call" | "toolCall" | "tool_call" | "toolUse" | "tool_use" {
+  return (
+    type === "functionCall" ||
+    type === "function_call" ||
+    type === "toolCall" ||
+    type === "tool_call" ||
+    isOracleToolUseBlockType(type)
+  );
+}
+
 function toOracleToolCalls(content: unknown): OracleFunctionCall[] | undefined {
   if (!Array.isArray(content)) {
     return undefined;
@@ -600,12 +616,7 @@ function toOracleToolCalls(content: unknown): OracleFunctionCall[] | undefined {
     arguments?: unknown;
     input?: unknown;
   }>) {
-    if (
-      block.type !== "functionCall" &&
-      block.type !== "toolCall" &&
-      block.type !== "tool_use" &&
-      block.type !== "toolUse"
-    ) {
+    if (!isOracleToolCallBlockType(block.type)) {
       continue;
     }
 
@@ -617,8 +628,7 @@ function toOracleToolCalls(content: unknown): OracleFunctionCall[] | undefined {
       typeof block.name === "string" && block.name.trim().length > 0
         ? block.name.trim()
         : undefined;
-    const rawArguments =
-      block.type === "tool_use" || block.type === "toolUse" ? block.input : block.arguments;
+    const rawArguments = isOracleToolUseBlockType(block.type) ? block.input : block.arguments;
     const argumentsText =
       typeof rawArguments === "string" ? rawArguments : JSON.stringify(rawArguments ?? {});
 

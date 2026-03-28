@@ -53,6 +53,108 @@ describe("convertPiMessagesToOracleMessages", () => {
     ]);
   });
 
+  it("keeps function_call assistant turns for non-Gemini Oracle models", () => {
+    const oracleMessages = convertPiMessagesToOracleMessages({
+      modelId: "openai.gpt-5.4",
+      messages: [
+        {
+          role: "user",
+          content: "Use the read tool.",
+        },
+        {
+          role: "assistant",
+          content: [
+            {
+              type: "function_call",
+              id: "call_snake_fn",
+              name: "read",
+              arguments: { path: "README.md" },
+            },
+          ],
+        },
+        {
+          role: "toolResult",
+          toolCallId: "call_snake_fn",
+          content: [{ type: "text", text: "file contents" }],
+        },
+      ] as never,
+    });
+
+    expect(oracleMessages).toEqual([
+      {
+        role: "USER",
+        content: [{ type: "TEXT", text: "Use the read tool." }],
+      },
+      {
+        role: "ASSISTANT",
+        toolCalls: [
+          {
+            id: "call_snake_fn",
+            type: "FUNCTION",
+            name: "read",
+            arguments: '{"path":"README.md"}',
+          },
+        ],
+      },
+      {
+        role: "TOOL",
+        toolCallId: "call_snake_fn",
+        content: [{ type: "TEXT", text: "file contents" }],
+      },
+    ]);
+  });
+
+  it("keeps tool_call assistant turns for non-Gemini Oracle models", () => {
+    const oracleMessages = convertPiMessagesToOracleMessages({
+      modelId: "openai.gpt-5.4",
+      messages: [
+        {
+          role: "user",
+          content: "Use the read tool.",
+        },
+        {
+          role: "assistant",
+          content: [
+            {
+              type: "tool_call",
+              id: "call_snake_tool",
+              name: "read",
+              arguments: { path: "README.md" },
+            },
+          ],
+        },
+        {
+          role: "toolResult",
+          toolCallId: "call_snake_tool",
+          content: [{ type: "text", text: "file contents" }],
+        },
+      ] as never,
+    });
+
+    expect(oracleMessages).toEqual([
+      {
+        role: "USER",
+        content: [{ type: "TEXT", text: "Use the read tool." }],
+      },
+      {
+        role: "ASSISTANT",
+        toolCalls: [
+          {
+            id: "call_snake_tool",
+            type: "FUNCTION",
+            name: "read",
+            arguments: '{"path":"README.md"}',
+          },
+        ],
+      },
+      {
+        role: "TOOL",
+        toolCallId: "call_snake_tool",
+        content: [{ type: "TEXT", text: "file contents" }],
+      },
+    ]);
+  });
+
   it("keeps legacy role=tool outputs with tool_call_id and string content", () => {
     const oracleMessages = convertPiMessagesToOracleMessages({
       modelId: "openai.gpt-5.4",
@@ -156,6 +258,48 @@ describe("convertPiMessagesToOracleMessages", () => {
     ]);
   });
 
+  it("uses tool_use input instead of arguments when converting tool calls", () => {
+    const oracleMessages = convertPiMessagesToOracleMessages({
+      modelId: "openai.gpt-5.4",
+      messages: [
+        {
+          role: "user",
+          content: "Use the lookup tool.",
+        },
+        {
+          role: "assistant",
+          content: [
+            {
+              type: "tool_use",
+              id: "toolu_guard",
+              name: "lookup",
+              input: { query: "alpha" },
+              arguments: { query: "wrong" },
+            },
+          ],
+        },
+      ] as never,
+    });
+
+    expect(oracleMessages).toEqual([
+      {
+        role: "USER",
+        content: [{ type: "TEXT", text: "Use the lookup tool." }],
+      },
+      {
+        role: "ASSISTANT",
+        toolCalls: [
+          {
+            id: "toolu_guard",
+            type: "FUNCTION",
+            name: "lookup",
+            arguments: '{"query":"alpha"}',
+          },
+        ],
+      },
+    ]);
+  });
+
   it("pairs Gemini functionCall blocks with their matching tool results", () => {
     const oracleMessages = convertPiMessagesToOracleMessages({
       modelId: "google.gemini-2.5-flash",
@@ -231,6 +375,86 @@ describe("convertPiMessagesToOracleMessages", () => {
       {
         role: "TOOL",
         toolCallId: "call_2",
+        content: [{ type: "TEXT", text: "beta result" }],
+      },
+    ]);
+  });
+
+  it("pairs Gemini function_call blocks with their matching tool results", () => {
+    const oracleMessages = convertPiMessagesToOracleMessages({
+      modelId: "google.gemini-2.5-flash",
+      messages: [
+        {
+          role: "user",
+          content: "Run both tools.",
+        },
+        {
+          role: "assistant",
+          content: [
+            { type: "text", text: "Calling tools now." },
+            {
+              type: "function_call",
+              id: "call_snake_1",
+              name: "lookup",
+              arguments: { query: "alpha" },
+            },
+            {
+              type: "function_call",
+              id: "call_snake_2",
+              name: "lookup",
+              arguments: { query: "beta" },
+            },
+          ],
+        },
+        {
+          role: "toolResult",
+          toolCallId: "call_snake_1",
+          content: [{ type: "text", text: "alpha result" }],
+        },
+        {
+          role: "toolResult",
+          toolCallId: "call_snake_2",
+          content: [{ type: "text", text: "beta result" }],
+        },
+      ] as never,
+    });
+
+    expect(oracleMessages).toEqual([
+      {
+        role: "USER",
+        content: [{ type: "TEXT", text: "Run both tools." }],
+      },
+      {
+        role: "ASSISTANT",
+        content: [{ type: "TEXT", text: "Calling tools now." }],
+        toolCalls: [
+          {
+            id: "call_snake_1",
+            type: "FUNCTION",
+            name: "lookup",
+            arguments: '{"query":"alpha"}',
+          },
+        ],
+      },
+      {
+        role: "TOOL",
+        toolCallId: "call_snake_1",
+        content: [{ type: "TEXT", text: "alpha result" }],
+      },
+      {
+        role: "ASSISTANT",
+        toolCalls: [
+          {
+            id: "call_snake_2",
+            type: "FUNCTION",
+            name: "lookup",
+            arguments: '{"query":"beta"}',
+          },
+        ],
+      },
+      {
+        role: "TOOL",
+        toolCallId: "call_snake_2",
         content: [{ type: "TEXT", text: "beta result" }],
       },
     ]);

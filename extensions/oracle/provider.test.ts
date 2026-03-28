@@ -7,12 +7,21 @@ const ensureAuthProfileStoreMock = vi.hoisted(() => vi.fn());
 const authProviderCtorMock = vi.hoisted(() => vi.fn());
 const listModelsMock = vi.hoisted(() => vi.fn());
 const closeClientMock = vi.hoisted(() => vi.fn());
+const logWarnMock = vi.hoisted(() => vi.fn());
 
 vi.mock("openclaw/plugin-sdk/agent-runtime", async () => {
   const actual = await vi.importActual<object>("openclaw/plugin-sdk/agent-runtime");
   return {
     ...actual,
     ensureAuthProfileStore: ensureAuthProfileStoreMock,
+  };
+});
+
+vi.mock("openclaw/plugin-sdk/text-runtime", async () => {
+  const actual = await vi.importActual<object>("openclaw/plugin-sdk/text-runtime");
+  return {
+    ...actual,
+    logWarn: logWarnMock,
   };
 });
 
@@ -67,6 +76,7 @@ describe("oracle provider auth preparation", () => {
     authProviderCtorMock.mockReset();
     listModelsMock.mockReset();
     closeClientMock.mockReset();
+    logWarnMock.mockReset();
     ({ prepareOracleRuntimeAuth, resolveOracleCatalogProvider } = await import("./provider.js"));
     ({ parseOracleRuntimeAuthToken } = await import("./oci-auth.js"));
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "openclaw-oracle-provider-"));
@@ -203,5 +213,63 @@ describe("oracle provider auth preparation", () => {
         ],
       },
     });
+  });
+
+  it("warns and skips Oracle discovery when listing models fails", async () => {
+    listModelsMock.mockRejectedValueOnce(new Error("OCI listModels failed"));
+
+    const result = await resolveOracleCatalogProvider({
+      config: {} as never,
+      agentDir: tempDir,
+      workspaceDir: tempDir,
+      env: {
+        OCI_PROFILE: "ENV_PROFILE",
+        OCI_COMPARTMENT_ID: "ocid1.compartment.oc1..env",
+      } as NodeJS.ProcessEnv,
+      resolveProviderApiKey: () => ({ apiKey: undefined }),
+      resolveProviderAuth: () => ({
+        apiKey: "OCI_CONFIG_FILE",
+        discoveryApiKey: configFile,
+        mode: "api_key",
+        source: "env",
+      }),
+    });
+
+    expect(result).toBeNull();
+    expect(closeClientMock).toHaveBeenCalledTimes(1);
+    expect(logWarnMock).toHaveBeenCalledTimes(1);
+    expect(logWarnMock).toHaveBeenCalledWith(
+      "oracle: catalog discovery failed, skipping provider: OCI listModels failed",
+    );
+  });
+
+  it("warns and skips Oracle discovery when auth resolution fails", async () => {
+    authProviderCtorMock.mockImplementationOnce(() => {
+      throw new Error("Invalid OCI profile");
+    });
+
+    const result = await resolveOracleCatalogProvider({
+      config: {} as never,
+      agentDir: tempDir,
+      workspaceDir: tempDir,
+      env: {
+        OCI_PROFILE: "BAD_PROFILE",
+      } as NodeJS.ProcessEnv,
+      resolveProviderApiKey: () => ({ apiKey: undefined }),
+      resolveProviderAuth: () => ({
+        apiKey: "OCI_CONFIG_FILE",
+        discoveryApiKey: configFile,
+        mode: "api_key",
+        source: "env",
+      }),
+    });
+
+    expect(result).toBeNull();
+    expect(listModelsMock).not.toHaveBeenCalled();
+    expect(closeClientMock).not.toHaveBeenCalled();
+    expect(logWarnMock).toHaveBeenCalledTimes(1);
+    expect(logWarnMock).toHaveBeenCalledWith(
+      "oracle: catalog discovery failed, skipping provider: Invalid OCI profile",
+    );
   });
 });
