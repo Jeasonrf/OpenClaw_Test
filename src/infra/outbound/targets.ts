@@ -184,8 +184,12 @@ export function resolveSessionDeliveryTarget(params: {
 
   const mode = params.mode ?? (explicitTo ? "explicit" : "implicit");
   const accountId = channel && channel === lastChannel ? lastAccountId : undefined;
+  // Suppress inherited threadId when the resolved `to` differs from the session's lastTo — the
+  // thread belongs to a specific conversation, so routing to a different `to` (e.g. via explicitTo)
+  // must not carry over a stale thread ID from a different chat.
+  const toMatchesSession = to == null || to === lastTo;
   const threadId =
-    channel && channel === lastChannel
+    channel && channel === lastChannel && toMatchesSession
       ? mode === "heartbeat"
         ? hasTurnSourceThreadId
           ? params.turnSourceThreadId

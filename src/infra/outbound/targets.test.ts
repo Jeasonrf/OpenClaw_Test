@@ -977,4 +977,26 @@ describe("resolveSessionDeliveryTarget — cross-channel reply guard (#24152)", 
     expect(resolved.to).toBe("-1001234567890");
     expect(resolved.threadId).toBeUndefined();
   });
+
+  it("does not carry session lastThreadId when explicitTo routes to a different chat", () => {
+    // Codex P2: an explicitTo override changes `to` without clearing the inherited threadId,
+    // which can misroute messages to the wrong Telegram topic in the target chat.
+    const resolved = resolveSessionDeliveryTarget({
+      entry: {
+        sessionId: "sess-explicit-to-diff-chat",
+        updatedAt: 1,
+        lastChannel: "telegram",
+        lastTo: "-1001234567890",
+        lastThreadId: 1122,
+      },
+      requestedChannel: "last",
+      turnSourceChannel: "telegram",
+      turnSourceTo: "-1001234567890",
+      explicitTo: "-1009999999999",
+    });
+
+    expect(resolved.channel).toBe("telegram");
+    expect(resolved.to).toBe("-1009999999999");
+    expect(resolved.threadId).toBeUndefined();
+  });
 });
