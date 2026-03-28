@@ -11,6 +11,10 @@ import {
   mockResolvedDiscordAccountConfig,
   resetDiscordProviderMonitorMocks,
 } from "../../../../test/helpers/extensions/discord-provider.test-support.js";
+import {
+  forgetDiscordManagedBotIdentity,
+  resolveDiscordManagedAccountIdByBotUserId,
+} from "../accounts.js";
 
 const {
   clientConstructorOptionsMock,
@@ -36,8 +40,6 @@ const {
   resolveNativeSkillsEnabledMock,
   shouldLogVerboseMock,
   voiceRuntimeModuleLoadedMock,
-  rememberDiscordManagedBotIdentityMock,
-  forgetDiscordManagedBotIdentityMock,
 } = getProviderMonitorTestMocks();
 
 let monitorDiscordProvider: typeof import("./provider.js").monitorDiscordProvider;
@@ -142,22 +144,14 @@ describe("monitorDiscordProvider", () => {
   };
 
   beforeAll(async () => {
-    vi.doMock("../accounts.js", () => ({
-      forgetDiscordManagedBotIdentity: forgetDiscordManagedBotIdentityMock,
-      rememberDiscordManagedBotIdentity: rememberDiscordManagedBotIdentityMock,
-      resolveDiscordAccount: (...args: Parameters<typeof resolveDiscordAccountMock>) =>
-        resolveDiscordAccountMock(...args),
-    }));
-    vi.doMock("../probe.js", () => ({
-      fetchDiscordApplicationId: async () => "app-1",
-    }));
-    vi.doMock("../token.js", () => ({
-      normalizeDiscordToken: (value?: string) => value,
-    }));
     ({ monitorDiscordProvider, __testing: providerTesting } = await import("./provider.js"));
   });
 
   beforeEach(() => {
+    forgetDiscordManagedBotIdentity({
+      botUserId: "bot-1",
+      accountId: "default",
+    });
     resetDiscordProviderMonitorMocks();
     providerTesting.setFetchDiscordApplicationId(async () => "app-1");
     providerTesting.setCreateDiscordNativeCommand(((
@@ -805,7 +799,13 @@ describe("monitorDiscordProvider", () => {
   it("waits for inbound handler idle before forgetting managed bot identity", async () => {
     const { monitorDiscordProvider } = await import("./provider.js");
     const deactivate = vi.fn();
-    const waitForIdle = vi.fn(async () => undefined);
+    let resolveIdle: (() => void) | undefined;
+    const waitForIdle = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveIdle = resolve;
+        }),
+    );
     createDiscordMessageHandlerMock.mockImplementation(() =>
       Object.assign(
         vi.fn(async () => undefined),
@@ -816,26 +816,25 @@ describe("monitorDiscordProvider", () => {
       ),
     );
 
-    await monitorDiscordProvider({
+    const monitorPromise = monitorDiscordProvider({
       config: baseConfig(),
       runtime: baseRuntime(),
     });
 
-    expect(rememberDiscordManagedBotIdentityMock).toHaveBeenCalledWith({
-      botUserId: "bot-1",
-      accountId: "default",
+    await vi.waitFor(() => {
+      expect(deactivate).toHaveBeenCalledTimes(1);
+      expect(waitForIdle).toHaveBeenCalledTimes(1);
+      expect(resolveDiscordManagedAccountIdByBotUserId("bot-1")).toBe("default");
     });
+
+    resolveIdle?.();
+    await expect(monitorPromise).resolves.toBeUndefined();
+
     expect(deactivate).toHaveBeenCalledTimes(1);
     expect(waitForIdle).toHaveBeenCalledTimes(1);
-    expect(forgetDiscordManagedBotIdentityMock).toHaveBeenCalledWith({
-      botUserId: "bot-1",
-      accountId: "default",
-    });
+    expect(resolveDiscordManagedAccountIdByBotUserId("bot-1")).toBeUndefined();
     expect(deactivate.mock.invocationCallOrder[0]).toBeLessThan(
       waitForIdle.mock.invocationCallOrder[0],
-    );
-    expect(waitForIdle.mock.invocationCallOrder[0]).toBeLessThan(
-      forgetDiscordManagedBotIdentityMock.mock.invocationCallOrder[0],
     );
   });
 
@@ -864,16 +863,16 @@ describe("monitorDiscordProvider", () => {
         runtime,
       });
 
+      await vi.advanceTimersByTimeAsync(0);
+      expect(resolveDiscordManagedAccountIdByBotUserId("bot-1")).toBe("default");
+
       // Advance past drain timeout (5 000 ms) + deferred identity cleanup delay (5 000 ms)
       await vi.advanceTimersByTimeAsync(10_200);
       await expect(monitorPromise).resolves.toBeUndefined();
 
       expect(deactivate).toHaveBeenCalledTimes(1);
       expect(waitForIdle).toHaveBeenCalledTimes(1);
-      expect(forgetDiscordManagedBotIdentityMock).toHaveBeenCalledWith({
-        botUserId: "bot-1",
-        accountId: "default",
-      });
+      expect(resolveDiscordManagedAccountIdByBotUserId("bot-1")).toBeUndefined();
       expect(runtime.log).toHaveBeenCalledWith(
         expect.stringContaining("inbound handler did not drain within 5000ms during teardown"),
       );
@@ -911,19 +910,15 @@ describe("monitorDiscordProvider", () => {
       await vi.advanceTimersByTimeAsync(5_100);
 
       // At this point the drain timed out, but the 5 000 ms defer delay is
-      // still pending -- forgetDiscordManagedBotIdentity must NOT have been
-      // called yet.
-      expect(forgetDiscordManagedBotIdentityMock).not.toHaveBeenCalled();
+      // still pending -- the managed identity should still be registered.
+      expect(resolveDiscordManagedAccountIdByBotUserId("bot-1")).toBe("default");
 
       // Now advance past the 5 000 ms defer delay
       await vi.advanceTimersByTimeAsync(5_100);
       await expect(monitorPromise).resolves.toBeUndefined();
 
-      // After the defer delay the identity should finally be forgotten
-      expect(forgetDiscordManagedBotIdentityMock).toHaveBeenCalledWith({
-        botUserId: "bot-1",
-        accountId: "default",
-      });
+      // After the defer delay the identity should finally be forgotten.
+      expect(resolveDiscordManagedAccountIdByBotUserId("bot-1")).toBeUndefined();
 
       expect(runtime.log).toHaveBeenCalledWith(
         expect.stringContaining("deferring managed-identity cleanup"),

@@ -524,11 +524,28 @@ vi.mock("openclaw/plugin-sdk/infra-runtime", async () => {
   };
 });
 
-vi.mock("../../../extensions/discord/src/accounts.js", () => ({
-  forgetDiscordManagedBotIdentity: forgetDiscordManagedBotIdentityMock,
-  rememberDiscordManagedBotIdentity: rememberDiscordManagedBotIdentityMock,
-  resolveDiscordAccount: resolveDiscordAccountMock,
-}));
+vi.mock("../../../extensions/discord/src/accounts.js", async () => {
+  const actual = await vi.importActual<
+    typeof import("../../../extensions/discord/src/accounts.js")
+  >("../../../extensions/discord/src/accounts.js");
+  return {
+    ...actual,
+    forgetDiscordManagedBotIdentity: (
+      ...args: Parameters<typeof actual.forgetDiscordManagedBotIdentity>
+    ) => {
+      forgetDiscordManagedBotIdentityMock(...args);
+      return actual.forgetDiscordManagedBotIdentity(...args);
+    },
+    rememberDiscordManagedBotIdentity: (
+      ...args: Parameters<typeof actual.rememberDiscordManagedBotIdentity>
+    ) => {
+      rememberDiscordManagedBotIdentityMock(...args);
+      return actual.rememberDiscordManagedBotIdentity(...args);
+    },
+    resolveDiscordAccount: (...args: Parameters<typeof actual.resolveDiscordAccount>) =>
+      resolveDiscordAccountMock(...args),
+  };
+});
 
 vi.mock("../../../extensions/discord/src/probe.js", () => ({
   fetchDiscordApplicationId: async () => "app-1",
