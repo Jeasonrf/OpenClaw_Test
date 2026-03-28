@@ -11882,6 +11882,8 @@ export const GENERATED_BUNDLED_PLUGIN_METADATA = [
       source: "./setup-entry.ts",
       built: "setup-entry.js",
     },
+    publicSurfaceArtifacts: ["api.js", "runtime-api.js"],
+    runtimeSidecarArtifacts: ["runtime-api.js"],
     packageName: "@openclaw/qqbot",
     packageVersion: "2026.3.22",
     packageDescription: "OpenClaw QQ Bot channel plugin",

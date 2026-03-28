@@ -16,6 +16,8 @@ import mattermostChannelEntry from "../../extensions/mattermost/index.js";
 import mattermostChannelSetupEntry from "../../extensions/mattermost/setup-entry.js";
 import nextcloudTalkChannelEntry from "../../extensions/nextcloud-talk/index.js";
 import nextcloudTalkChannelSetupEntry from "../../extensions/nextcloud-talk/setup-entry.js";
+import qqbotChannelEntry from "../../extensions/qqbot/index.js";
+import qqbotChannelSetupEntry from "../../extensions/qqbot/setup-entry.js";
 import signalChannelEntry from "../../extensions/signal/index.js";
 import signalChannelSetupEntry from "../../extensions/signal/setup-entry.js";
 import slackChannelEntry from "../../extensions/slack/index.js";
@@ -67,6 +69,11 @@ export const GENERATED_BUNDLED_CHANNEL_ENTRIES = [
     id: "nextcloud-talk",
     entry: nextcloudTalkChannelEntry,
     setupEntry: nextcloudTalkChannelSetupEntry,
+  },
+  {
+    id: "qqbot",
+    entry: qqbotChannelEntry,
+    setupEntry: qqbotChannelSetupEntry,
   },
   {
     id: "signal",
