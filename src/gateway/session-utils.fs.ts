@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { createInterface } from "node:readline";
 import { deriveSessionTotalTokens, hasNonzeroUsage, normalizeUsage } from "../agents/usage.js";
 import { jsonUtf8Bytes } from "../infra/json-utf8-bytes.js";
 import { hasInterSessionUserProvenance } from "../sessions/input-provenance.js";
@@ -439,128 +440,159 @@ function resolvePositiveUsageNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
+type TranscriptUsageAccumulator = {
+  snapshot: SessionTranscriptUsageSnapshot;
+  sawSnapshot: boolean;
+  inputTokens: number;
+  outputTokens: number;
+  cacheRead: number;
+  cacheWrite: number;
+  sawInputTokens: boolean;
+  sawOutputTokens: boolean;
+  sawCacheRead: boolean;
+  sawCacheWrite: boolean;
+  costUsdTotal: number;
+  sawCost: boolean;
+};
+
+function createTranscriptUsageAccumulator(): TranscriptUsageAccumulator {
+  return {
+    snapshot: {},
+    sawSnapshot: false,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    sawInputTokens: false,
+    sawOutputTokens: false,
+    sawCacheRead: false,
+    sawCacheWrite: false,
+    costUsdTotal: 0,
+    sawCost: false,
+  };
+}
+
+function accumulateTranscriptUsageLine(state: TranscriptUsageAccumulator, line: string): void {
+  if (line.trim().length === 0) {
+    return;
+  }
+  try {
+    const parsed = JSON.parse(line) as Record<string, unknown>;
+    const message =
+      parsed.message && typeof parsed.message === "object" && !Array.isArray(parsed.message)
+        ? (parsed.message as Record<string, unknown>)
+        : undefined;
+    if (!message) {
+      return;
+    }
+    const role = typeof message.role === "string" ? message.role : undefined;
+    if (role && role !== "assistant") {
+      return;
+    }
+    const usageRaw =
+      message.usage && typeof message.usage === "object" && !Array.isArray(message.usage)
+        ? message.usage
+        : parsed.usage && typeof parsed.usage === "object" && !Array.isArray(parsed.usage)
+          ? parsed.usage
+          : undefined;
+    const usage = normalizeUsage(usageRaw);
+    const totalTokens = resolvePositiveUsageNumber(deriveSessionTotalTokens({ usage }));
+    const costUsd = extractTranscriptUsageCost(usageRaw);
+    const modelProvider =
+      typeof message.provider === "string"
+        ? message.provider.trim()
+        : typeof parsed.provider === "string"
+          ? parsed.provider.trim()
+          : undefined;
+    const model =
+      typeof message.model === "string"
+        ? message.model.trim()
+        : typeof parsed.model === "string"
+          ? parsed.model.trim()
+          : undefined;
+    const isDeliveryMirror = modelProvider === "openclaw" && model === "delivery-mirror";
+    const hasMeaningfulUsage =
+      hasNonzeroUsage(usage) ||
+      typeof totalTokens === "number" ||
+      (typeof costUsd === "number" && Number.isFinite(costUsd));
+    const hasModelIdentity = Boolean(modelProvider || model);
+    if (!hasMeaningfulUsage && !hasModelIdentity) {
+      return;
+    }
+    if (isDeliveryMirror && !hasMeaningfulUsage) {
+      return;
+    }
+
+    state.sawSnapshot = true;
+    if (!isDeliveryMirror) {
+      if (modelProvider) {
+        state.snapshot.modelProvider = modelProvider;
+      }
+      if (model) {
+        state.snapshot.model = model;
+      }
+    }
+    if (typeof usage?.input === "number" && Number.isFinite(usage.input)) {
+      state.inputTokens += usage.input;
+      state.sawInputTokens = true;
+    }
+    if (typeof usage?.output === "number" && Number.isFinite(usage.output)) {
+      state.outputTokens += usage.output;
+      state.sawOutputTokens = true;
+    }
+    if (typeof usage?.cacheRead === "number" && Number.isFinite(usage.cacheRead)) {
+      state.cacheRead += usage.cacheRead;
+      state.sawCacheRead = true;
+    }
+    if (typeof usage?.cacheWrite === "number" && Number.isFinite(usage.cacheWrite)) {
+      state.cacheWrite += usage.cacheWrite;
+      state.sawCacheWrite = true;
+    }
+    if (typeof totalTokens === "number") {
+      state.snapshot.totalTokens = totalTokens;
+      state.snapshot.totalTokensFresh = true;
+    }
+    if (typeof costUsd === "number" && Number.isFinite(costUsd)) {
+      state.costUsdTotal += costUsd;
+      state.sawCost = true;
+    }
+  } catch {
+    // skip malformed lines
+  }
+}
+
+function finalizeTranscriptUsageAccumulator(
+  state: TranscriptUsageAccumulator,
+): SessionTranscriptUsageSnapshot | null {
+  if (!state.sawSnapshot) {
+    return null;
+  }
+  if (state.sawInputTokens) {
+    state.snapshot.inputTokens = state.inputTokens;
+  }
+  if (state.sawOutputTokens) {
+    state.snapshot.outputTokens = state.outputTokens;
+  }
+  if (state.sawCacheRead) {
+    state.snapshot.cacheRead = state.cacheRead;
+  }
+  if (state.sawCacheWrite) {
+    state.snapshot.cacheWrite = state.cacheWrite;
+  }
+  if (state.sawCost) {
+    state.snapshot.costUsd = state.costUsdTotal;
+  }
+  return state.snapshot;
+}
+
 function extractLatestUsageFromTranscriptChunk(
   chunk: string,
 ): SessionTranscriptUsageSnapshot | null {
-  const lines = chunk.split(/\r?\n/).filter((line) => line.trim().length > 0);
-  const snapshot: SessionTranscriptUsageSnapshot = {};
-  let sawSnapshot = false;
-  let inputTokens = 0;
-  let outputTokens = 0;
-  let cacheRead = 0;
-  let cacheWrite = 0;
-  let sawInputTokens = false;
-  let sawOutputTokens = false;
-  let sawCacheRead = false;
-  let sawCacheWrite = false;
-  let costUsdTotal = 0;
-  let sawCost = false;
-
-  for (const line of lines) {
-    try {
-      const parsed = JSON.parse(line) as Record<string, unknown>;
-      const message =
-        parsed.message && typeof parsed.message === "object" && !Array.isArray(parsed.message)
-          ? (parsed.message as Record<string, unknown>)
-          : undefined;
-      if (!message) {
-        continue;
-      }
-      const role = typeof message.role === "string" ? message.role : undefined;
-      if (role && role !== "assistant") {
-        continue;
-      }
-      const usageRaw =
-        message.usage && typeof message.usage === "object" && !Array.isArray(message.usage)
-          ? message.usage
-          : parsed.usage && typeof parsed.usage === "object" && !Array.isArray(parsed.usage)
-            ? parsed.usage
-            : undefined;
-      const usage = normalizeUsage(usageRaw);
-      const totalTokens = resolvePositiveUsageNumber(deriveSessionTotalTokens({ usage }));
-      const costUsd = extractTranscriptUsageCost(usageRaw);
-      const modelProvider =
-        typeof message.provider === "string"
-          ? message.provider.trim()
-          : typeof parsed.provider === "string"
-            ? parsed.provider.trim()
-            : undefined;
-      const model =
-        typeof message.model === "string"
-          ? message.model.trim()
-          : typeof parsed.model === "string"
-            ? parsed.model.trim()
-            : undefined;
-      const isDeliveryMirror = modelProvider === "openclaw" && model === "delivery-mirror";
-      const hasMeaningfulUsage =
-        hasNonzeroUsage(usage) ||
-        typeof totalTokens === "number" ||
-        (typeof costUsd === "number" && Number.isFinite(costUsd));
-      const hasModelIdentity = Boolean(modelProvider || model);
-      if (!hasMeaningfulUsage && !hasModelIdentity) {
-        continue;
-      }
-      if (isDeliveryMirror && !hasMeaningfulUsage) {
-        continue;
-      }
-
-      sawSnapshot = true;
-      if (!isDeliveryMirror) {
-        if (modelProvider) {
-          snapshot.modelProvider = modelProvider;
-        }
-        if (model) {
-          snapshot.model = model;
-        }
-      }
-      if (typeof usage?.input === "number" && Number.isFinite(usage.input)) {
-        inputTokens += usage.input;
-        sawInputTokens = true;
-      }
-      if (typeof usage?.output === "number" && Number.isFinite(usage.output)) {
-        outputTokens += usage.output;
-        sawOutputTokens = true;
-      }
-      if (typeof usage?.cacheRead === "number" && Number.isFinite(usage.cacheRead)) {
-        cacheRead += usage.cacheRead;
-        sawCacheRead = true;
-      }
-      if (typeof usage?.cacheWrite === "number" && Number.isFinite(usage.cacheWrite)) {
-        cacheWrite += usage.cacheWrite;
-        sawCacheWrite = true;
-      }
-      if (typeof totalTokens === "number") {
-        snapshot.totalTokens = totalTokens;
-        snapshot.totalTokensFresh = true;
-      }
-      if (typeof costUsd === "number" && Number.isFinite(costUsd)) {
-        costUsdTotal += costUsd;
-        sawCost = true;
-      }
-    } catch {
-      // skip malformed lines
-    }
+  const state = createTranscriptUsageAccumulator();
+  for (const line of chunk.split(/\r?\n/)) {
+    accumulateTranscriptUsageLine(state, line);
   }
-
-  if (!sawSnapshot) {
-    return null;
-  }
-  if (sawInputTokens) {
-    snapshot.inputTokens = inputTokens;
-  }
-  if (sawOutputTokens) {
-    snapshot.outputTokens = outputTokens;
-  }
-  if (sawCacheRead) {
-    snapshot.cacheRead = cacheRead;
-  }
-  if (sawCacheWrite) {
-    snapshot.cacheWrite = cacheWrite;
-  }
-  if (sawCost) {
-    snapshot.costUsd = costUsdTotal;
-  }
-  return snapshot;
+  return finalizeTranscriptUsageAccumulator(state);
 }
 
 type SessionUsageCacheEntry = {
@@ -702,15 +734,26 @@ export async function readLatestSessionUsageFromTranscriptAsync(
     return null;
   }
 
+  const stream = fs.createReadStream(filePath, { encoding: "utf-8" });
+  const lineReader = createInterface({
+    input: stream,
+    crlfDelay: Infinity,
+  });
+  const state = createTranscriptUsageAccumulator();
   try {
-    const chunk = await fs.promises.readFile(filePath, "utf-8");
-    const result = extractLatestUsageFromTranscriptChunk(chunk);
-    // Cache both non-null results and "no usage data" nulls. Only
-    // skip caching on I/O errors (caught below).
+    for await (const line of lineReader) {
+      accumulateTranscriptUsageLine(state, line);
+    }
+    const result = finalizeTranscriptUsageAccumulator(state);
     setCachedSessionUsage(filePath, stat, result);
     return result;
   } catch {
     return null;
+  } finally {
+    lineReader.close();
+    if (!stream.destroyed) {
+      stream.destroy();
+    }
   }
 }
 

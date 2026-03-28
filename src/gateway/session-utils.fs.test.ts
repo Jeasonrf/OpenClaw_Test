@@ -8,6 +8,7 @@ import {
   readFirstUserMessageFromTranscript,
   readLastMessagePreviewFromTranscript,
   readLatestSessionUsageFromTranscript,
+  readLatestSessionUsageFromTranscriptAsync,
   readSessionMessages,
   readSessionTitleFieldsFromTranscript,
   readSessionPreviewItemsFromTranscript,
@@ -927,6 +928,70 @@ describe("readLatestSessionUsageFromTranscript cache", () => {
     expect(secondResult).toMatchObject({ inputTokens: 100, outputTokens: 50 });
 
     openSpy.mockRestore();
+  });
+});
+
+describe("readLatestSessionUsageFromTranscriptAsync", () => {
+  let tmpDir: string;
+  let storePath: string;
+
+  registerTempSessionStore("openclaw-session-usage-async-test-", (nextTmpDir, nextStorePath) => {
+    tmpDir = nextTmpDir;
+    storePath = nextStorePath;
+  });
+
+  test("streams transcript reads without using fs.promises.readFile", async () => {
+    const sessionId = "usage-async-stream";
+    writeTranscript(tmpDir, sessionId, [
+      { type: "session", version: 1, id: sessionId },
+      {
+        message: {
+          role: "assistant",
+          provider: "openai",
+          model: "gpt-5.4",
+          usage: {
+            input: 1_000,
+            output: 200,
+            cacheRead: 100,
+            cost: { total: 0.0042 },
+          },
+        },
+      },
+      ...Array.from({ length: 80 }, () => ({
+        message: { role: "user", content: "x".repeat(20_000) },
+      })),
+      {
+        message: {
+          role: "assistant",
+          provider: "openai",
+          model: "gpt-5.4",
+          usage: {
+            input: 500,
+            output: 150,
+            cacheRead: 50,
+            cost: { total: 0.0021 },
+          },
+        },
+      },
+    ]);
+
+    const readFileSpy = vi.spyOn(fs.promises, "readFile");
+
+    const snapshot = await readLatestSessionUsageFromTranscriptAsync(sessionId, storePath);
+
+    expect(snapshot).toMatchObject({
+      modelProvider: "openai",
+      model: "gpt-5.4",
+      inputTokens: 1500,
+      outputTokens: 350,
+      cacheRead: 150,
+      totalTokens: 550,
+      totalTokensFresh: true,
+    });
+    expect(snapshot?.costUsd).toBeCloseTo(0.0063, 8);
+    expect(readFileSpy).not.toHaveBeenCalled();
+
+    readFileSpy.mockRestore();
   });
 });
 
