@@ -356,6 +356,8 @@ async function agentCommandInternal(
     acpResolution,
   } = prepared;
   let sessionEntry = prepared.sessionEntry;
+  const initialRequestedStructuredOutput =
+    opts.streamParams?.toolChoice != null && opts.streamParams.toolChoice !== "none";
 
   try {
     if (opts.deliver === true) {
@@ -698,6 +700,13 @@ async function agentCommandInternal(
         });
       }
     }
+    if (sessionKey) {
+      registerAgentRunContext(runId, {
+        sessionKey,
+        verboseLevel: resolvedVerboseLevel,
+        requestedStructuredOutput: initialRequestedStructuredOutput,
+      });
+    }
     let sessionFile: string | undefined;
     if (sessionStore && sessionKey) {
       const resolvedSessionFile = await resolveSessionTranscriptFile({
@@ -759,6 +768,13 @@ async function agentCommandInternal(
         run: (providerOverride, modelOverride, runOptions) => {
           const isFallbackRetry = fallbackAttemptIndex > 0;
           fallbackAttemptIndex += 1;
+          if (sessionKey) {
+            registerAgentRunContext(runId, {
+              sessionKey,
+              verboseLevel: resolvedVerboseLevel,
+              requestedStructuredOutput: initialRequestedStructuredOutput,
+            });
+          }
           return runAgentAttempt({
             providerOverride,
             modelOverride,
