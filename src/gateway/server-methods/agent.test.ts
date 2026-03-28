@@ -395,6 +395,32 @@ describe("gateway agent handler", () => {
     );
   });
 
+  it('treats request-level toolChoice "auto" as non-structured output intent', async () => {
+    primeMainAgentRun();
+    mocks.registerAgentRunContext.mockClear();
+
+    await invokeAgent(
+      {
+        message: "test toolChoice auto",
+        agentId: "main",
+        sessionKey: "agent:main:main",
+        streamParams: { toolChoice: "auto" },
+        idempotencyKey: "test-idem-toolchoice-auto",
+      },
+      {
+        reqId: "test-idem-toolchoice-auto",
+      },
+    );
+
+    expect(mocks.registerAgentRunContext).toHaveBeenCalledWith(
+      "test-idem-toolchoice-auto",
+      expect.objectContaining({
+        sessionKey: "agent:main:main",
+        requestedStructuredOutput: false,
+      }),
+    );
+  });
+
   it("rejects provider and model overrides for write-scoped callers", async () => {
     primeMainAgentRun();
     mocks.agentCommand.mockClear();

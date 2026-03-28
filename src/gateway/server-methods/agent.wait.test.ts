@@ -12,9 +12,7 @@ vi.mock("../../infra/agent-events.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../infra/agent-events.js")>();
   return {
     ...actual,
-    getAgentRunContext: vi.fn(() => ({
-      requestedStructuredOutput: waitState.requestedStructuredOutput,
-    })),
+    getAgentRequestedStructuredOutputIntent: vi.fn(() => waitState.requestedStructuredOutput),
   };
 });
 

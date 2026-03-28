@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { listAgentIds } from "../../agents/agent-scope.js";
 import type { AgentInternalEvent } from "../../agents/internal-events.js";
+import { isStructuredOutputToolChoice } from "../../agents/pi-embedded-runner/extra-params.js";
 import {
   normalizeSpawnedRunMetadata,
   resolveIngressWorkspaceOverrideForSpawnedRun,
@@ -17,7 +18,10 @@ import {
   type SessionEntry,
   updateSessionStore,
 } from "../../config/sessions.js";
-import { getAgentRunContext, registerAgentRunContext } from "../../infra/agent-events.js";
+import {
+  getAgentRequestedStructuredOutputIntent,
+  registerAgentRunContext,
+} from "../../infra/agent-events.js";
 import {
   resolveAgentDeliveryPlan,
   resolveAgentOutboundTarget,
@@ -595,8 +599,7 @@ export const agentHandlers: GatewayRequestHandlers = {
       }
       registerAgentRunContext(idem, {
         sessionKey: canonicalSessionKey,
-        requestedStructuredOutput:
-          request.streamParams?.toolChoice != null && request.streamParams.toolChoice !== "none",
+        requestedStructuredOutput: isStructuredOutputToolChoice(request.streamParams?.toolChoice),
       });
     }
 
@@ -943,7 +946,7 @@ export const agentHandlers: GatewayRequestHandlers = {
         if (
           isMissingAgentWaitStructuredMetadata(
             snapshot,
-            getAgentRunContext(runId)?.requestedStructuredOutput === true,
+            getAgentRequestedStructuredOutputIntent(runId) === true,
           )
         ) {
           let graceTimer: ReturnType<typeof setTimeout> | null = null;

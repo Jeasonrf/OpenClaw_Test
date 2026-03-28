@@ -26,16 +26,28 @@ type AgentEventState = {
   seqByRun: Map<string, number>;
   listeners: Set<(evt: AgentEventPayload) => void>;
   runContextById: Map<string, AgentRunContext>;
+  structuredOutputIntentById: Map<string, { value: boolean; ts: number }>;
 };
 
 const AGENT_EVENT_STATE_KEY = Symbol.for("openclaw.agentEvents.state");
+const STRUCTURED_OUTPUT_INTENT_TTL_MS = 10 * 60_000;
 
 function getAgentEventState(): AgentEventState {
   return resolveGlobalSingleton<AgentEventState>(AGENT_EVENT_STATE_KEY, () => ({
     seqByRun: new Map<string, number>(),
     listeners: new Set<(evt: AgentEventPayload) => void>(),
     runContextById: new Map<string, AgentRunContext>(),
+    structuredOutputIntentById: new Map<string, { value: boolean; ts: number }>(),
   }));
+}
+
+function pruneStructuredOutputIntent(now = Date.now()) {
+  const state = getAgentEventState();
+  for (const [runId, entry] of state.structuredOutputIntentById) {
+    if (now - entry.ts > STRUCTURED_OUTPUT_INTENT_TTL_MS) {
+      state.structuredOutputIntentById.delete(runId);
+    }
+  }
 }
 
 export function registerAgentRunContext(runId: string, context: AgentRunContext) {
@@ -46,6 +58,15 @@ export function registerAgentRunContext(runId: string, context: AgentRunContext)
   const existing = state.runContextById.get(runId);
   if (!existing) {
     state.runContextById.set(runId, { ...context });
+    if (context.requestedStructuredOutput !== undefined) {
+      pruneStructuredOutputIntent();
+      state.structuredOutputIntentById.set(runId, {
+        value: context.requestedStructuredOutput,
+        ts: Date.now(),
+      });
+    } else {
+      state.structuredOutputIntentById.delete(runId);
+    }
     return;
   }
   if (context.sessionKey && existing.sessionKey !== context.sessionKey) {
@@ -66,10 +87,26 @@ export function registerAgentRunContext(runId: string, context: AgentRunContext)
   ) {
     existing.requestedStructuredOutput = context.requestedStructuredOutput;
   }
+  if (context.requestedStructuredOutput !== undefined) {
+    pruneStructuredOutputIntent();
+    state.structuredOutputIntentById.set(runId, {
+      value: context.requestedStructuredOutput,
+      ts: Date.now(),
+    });
+  }
 }
 
 export function getAgentRunContext(runId: string) {
   return getAgentEventState().runContextById.get(runId);
+}
+
+export function getAgentRequestedStructuredOutputIntent(runId: string): boolean | undefined {
+  const contextValue = getAgentRunContext(runId)?.requestedStructuredOutput;
+  if (contextValue !== undefined) {
+    return contextValue;
+  }
+  pruneStructuredOutputIntent();
+  return getAgentEventState().structuredOutputIntentById.get(runId)?.value;
 }
 
 export function clearAgentRunContext(runId: string) {
@@ -77,7 +114,9 @@ export function clearAgentRunContext(runId: string) {
 }
 
 export function resetAgentRunContextForTest() {
-  getAgentEventState().runContextById.clear();
+  const state = getAgentEventState();
+  state.runContextById.clear();
+  state.structuredOutputIntentById.clear();
 }
 
 export function emitAgentEvent(event: Omit<AgentEventPayload, "seq" | "ts">) {
@@ -108,4 +147,5 @@ export function resetAgentEventsForTest() {
   state.seqByRun.clear();
   state.listeners.clear();
   state.runContextById.clear();
+  state.structuredOutputIntentById.clear();
 }

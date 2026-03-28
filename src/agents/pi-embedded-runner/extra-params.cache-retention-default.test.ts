@@ -272,4 +272,23 @@ describe("cacheRetention default behavior", () => {
 
     expect(requestedStructuredOutput).toBe(false);
   });
+
+  it('treats explicit toolChoice "auto" as non-structured output intent', () => {
+    const agent: { streamFn?: StreamFn } = {};
+
+    const { requestedStructuredOutput } = applyExtraParamsToAgent(
+      agent,
+      undefined,
+      "openai",
+      "gpt-4.1",
+      { toolChoice: "auto" },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      new Set(["emit_structured_result"]),
+    );
+
+    expect(requestedStructuredOutput).toBe(false);
+  });
 });

@@ -76,6 +76,7 @@ import {
   resolveDefaultModelForAgent,
   resolveThinkingDefault,
 } from "./model-selection.js";
+import { isStructuredOutputToolChoice } from "./pi-embedded-runner/extra-params.js";
 import { buildWorkspaceSkillSnapshot } from "./skills.js";
 import { getSkillsSnapshotVersion } from "./skills/refresh.js";
 import { normalizeSpawnedRunMetadata } from "./spawned-context.js";
@@ -356,8 +357,9 @@ async function agentCommandInternal(
     acpResolution,
   } = prepared;
   let sessionEntry = prepared.sessionEntry;
-  const initialRequestedStructuredOutput =
-    opts.streamParams?.toolChoice != null && opts.streamParams.toolChoice !== "none";
+  const initialRequestedStructuredOutput = isStructuredOutputToolChoice(
+    opts.streamParams?.toolChoice,
+  );
 
   try {
     if (opts.deliver === true) {

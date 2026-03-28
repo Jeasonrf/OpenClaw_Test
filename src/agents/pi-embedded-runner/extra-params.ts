@@ -129,6 +129,10 @@ function isToolChoiceOverride(value: unknown): value is ToolChoiceOverride {
   );
 }
 
+export function isStructuredOutputToolChoice(value: unknown): boolean {
+  return isToolChoiceOverride(value) && value !== "auto" && value !== "none";
+}
+
 function resolveAllowedToolChoiceName(
   rawName: string,
   allowedToolNames?: Set<string>,
@@ -205,8 +209,7 @@ function sanitizeToolChoiceOverride(
 export function isStructuredOutputRequestedFromExtraParams(
   extraParams: Record<string, unknown> | undefined,
 ): boolean {
-  const toolChoice = extraParams?.toolChoice;
-  return isToolChoiceOverride(toolChoice) && toolChoice !== "none";
+  return isStructuredOutputToolChoice(extraParams?.toolChoice);
 }
 
 function resolveSupportedTransport(value: unknown): SupportedTransport | undefined {
@@ -533,6 +536,7 @@ function applyPostPluginStreamWrappers(
 /**
  * Apply extra params (like temperature) to an agent's streamFn.
  * Also applies verified provider-specific request wrappers, such as OpenRouter attribution.
+ * When `allowedToolNames` is omitted, toolChoice overrides other than `"none"` are sanitized away.
  *
  * @internal Exported for testing
  */
