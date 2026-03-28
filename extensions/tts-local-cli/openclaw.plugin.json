@@ -1,0 +1,11 @@
+{
+  "id": "tts-local-cli",
+  "contracts": {
+    "speechProviders": ["cli"]
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  }
+}
