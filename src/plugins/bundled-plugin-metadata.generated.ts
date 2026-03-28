@@ -11875,7 +11875,7 @@ export const GENERATED_BUNDLED_PLUGIN_METADATA = [
     publicSurfaceArtifacts: ["web-search-provider.js"],
     packageName: "@openclaw/serper-plugin",
     packageVersion: "2026.3.27",
-    packageDescription: "OpenClaw Serper plugin",
+    packageDescription: "OpenClaw Serper (Google Search) plugin",
     packageManifest: {
       extensions: ["./index.ts"],
     },
