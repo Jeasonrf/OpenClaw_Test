@@ -60,6 +60,7 @@ import {
   readLatestSessionUsageFromTranscript,
   readLatestSessionUsageFromTranscriptAsync,
   readSessionTitleFieldsFromTranscript,
+  readSessionTitleFieldsFromTranscriptAsync,
   setSessionUsageCacheMaxEntries,
 } from "./session-utils.fs.js";
 import type {
@@ -1534,11 +1535,9 @@ export async function prewarmSessionUsageCache(params: {
         usageFound++;
       }
     }
-    // Warm title cache (sync I/O). This is a partial file read (~1ms per file)
-    // reading only the head and tail of the transcript. An async variant does not
-    // exist yet; the sync call runs inside the concurrency limiter so at most
-    // `concurrency` reads overlap on the event loop at a time.
-    readSessionTitleFieldsFromTranscript(
+    // Warm title cache with bounded async head/tail reads so background prewarm
+    // does not serialize thousands of synchronous file reads on the event loop.
+    await readSessionTitleFieldsFromTranscriptAsync(
       item.sessionId,
       resolvedStorePath,
       item.sessionFile,

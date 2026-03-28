@@ -10,6 +10,7 @@ import {
   readLatestSessionUsageFromTranscript,
   readLatestSessionUsageFromTranscriptAsync,
   readSessionMessages,
+  readSessionTitleFieldsFromTranscriptAsync,
   readSessionTitleFieldsFromTranscript,
   readSessionPreviewItemsFromTranscript,
   resolveSessionTranscriptCandidates,
@@ -457,6 +458,40 @@ describe("readSessionTitleFieldsFromTranscript cache", () => {
     expect(second.lastMessagePreview).toBe("New");
     expect(readSpy.mock.calls.length).toBeGreaterThan(readsAfterFirst);
     readSpy.mockRestore();
+  });
+});
+
+describe("readSessionTitleFieldsFromTranscriptAsync", () => {
+  let tmpDir: string;
+  let storePath: string;
+
+  registerTempSessionStore("openclaw-session-title-async-test-", (nextTmpDir, nextStorePath) => {
+    tmpDir = nextTmpDir;
+    storePath = nextStorePath;
+  });
+
+  test("uses async partial reads without sync fs calls", async () => {
+    const sessionId = "title-async";
+    writeTranscript(
+      tmpDir,
+      sessionId,
+      buildBasicSessionTranscript(sessionId, "Hello world", "Hi there"),
+    );
+
+    const openSyncSpy = vi.spyOn(fs, "openSync");
+    const readSyncSpy = vi.spyOn(fs, "readSync");
+
+    const result = await readSessionTitleFieldsFromTranscriptAsync(sessionId, storePath);
+
+    expect(result).toEqual({
+      firstUserMessage: "Hello world",
+      lastMessagePreview: "Hi there",
+    });
+    expect(openSyncSpy).not.toHaveBeenCalled();
+    expect(readSyncSpy).not.toHaveBeenCalled();
+
+    openSyncSpy.mockRestore();
+    readSyncSpy.mockRestore();
   });
 });
 
