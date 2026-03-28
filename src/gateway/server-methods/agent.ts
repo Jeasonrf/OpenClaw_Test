@@ -878,7 +878,6 @@ export const agentHandlers: GatewayRequestHandlers = {
         ? Math.max(0, Math.floor(p.timeoutMs))
         : 30_000;
     const hasActiveChatRun = context.chatAbortControllers.has(runId);
-    const requestedStructuredOutput = getAgentRunContext(runId)?.requestedStructuredOutput === true;
 
     const cachedGatewaySnapshot = readTerminalSnapshotFromGatewayDedupe({
       dedupe: context.dedupe,
