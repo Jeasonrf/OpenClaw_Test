@@ -5493,6 +5493,9 @@ export const GENERATED_BUNDLED_PLUGIN_METADATA = [
               model: {
                 type: "string",
               },
+              baseUrl: {
+                type: "string",
+              },
             },
           },
         },
@@ -5539,6 +5542,10 @@ export const GENERATED_BUNDLED_PLUGIN_METADATA = [
         "webSearch.model": {
           label: "Gemini Search Model",
           help: "Gemini model override for web search grounding.",
+        },
+        "webSearch.baseUrl": {
+          label: "Gemini Search Base URL",
+          help: "Base URL override (default: https://generativelanguage.googleapis.com/v1beta).",
         },
       },
       contracts: {
@@ -18546,6 +18553,9 @@ export const GENERATED_BUNDLED_PLUGIN_METADATA = [
               inlineCitations: {
                 type: "boolean",
               },
+              baseUrl: {
+                type: "string",
+              },
             },
           },
         },
@@ -18583,6 +18593,10 @@ export const GENERATED_BUNDLED_PLUGIN_METADATA = [
         "webSearch.inlineCitations": {
           label: "Inline Citations",
           help: "Include inline markdown citations in Grok responses.",
+        },
+        "webSearch.baseUrl": {
+          label: "Grok Search Base URL",
+          help: "Base URL override (default: https://api.x.ai/v1).",
         },
       },
       contracts: {

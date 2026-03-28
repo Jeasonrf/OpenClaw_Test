@@ -33,6 +33,10 @@
     "webSearch.inlineCitations": {
       "label": "Inline Citations",
       "help": "Include inline markdown citations in Grok responses."
+    },
+    "webSearch.baseUrl": {
+      "label": "Grok Search Base URL",
+      "help": "Base URL override (default: https://api.x.ai/v1)."
     }
   },
   "contracts": {
@@ -54,6 +58,9 @@
           },
           "inlineCitations": {
             "type": "boolean"
+          },
+          "baseUrl": {
+            "type": "string"
           }
         }
       }
