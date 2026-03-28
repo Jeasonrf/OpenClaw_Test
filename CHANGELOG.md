@@ -115,6 +115,7 @@ Docs: https://docs.openclaw.ai
 - Brave/web search: normalize unsupported Brave `country` filters to `ALL` before request and cache-key generation so locale-derived values like `VN` stop failing with upstream 422 validation errors. (#55695) Thanks @chen-zhang-cs-code.
 - Discord/replies: preserve leading indentation when stripping inline reply tags so reply-tagged plain text and fenced code blocks keep their formatting. (#55960) Thanks @Nanako0129.
 - Daemon/status: surface immediate gateway close reasons from lightweight probes and prefer those concrete auth or pairing failures over generic timeouts in `openclaw daemon status`. (#56282) Thanks @mbelinky.
+- CLI/skills: infer the target workspace from the current working directory for `skills install` and `skills update`, so sub-agent workspaces stop writing ClawHub skills into the default agent workspace. Thanks @chen-zhang-cs-code.
 
 ## 2026.3.24
 
