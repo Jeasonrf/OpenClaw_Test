@@ -67,10 +67,20 @@ export async function runDiscordGatewayLifecycle(params: {
     // When we deliberately set maxAttempts=0 and disconnected (health-monitor
     // stale-socket restart), Carbon fires "Max reconnect attempts (0)". This
     // is expected — log at info instead of error to avoid false alarms.
-    if (lifecycleStopping && event.type === "reconnect-exhausted") {
-      params.runtime.log?.(
-        `discord: ignoring expected reconnect-exhausted during shutdown: ${event.message}`,
-      );
+    // Even outside shutdown, reconnect exhaustion must never crash the gateway
+    // process — stop the lifecycle gracefully so the health monitor can retry.
+    if (event.type === "reconnect-exhausted") {
+      if (lifecycleStopping || params.abortSignal?.aborted === true) {
+        params.runtime.log?.(
+          `discord: ignoring expected reconnect-exhausted during shutdown: ${event.message}`,
+        );
+      } else {
+        params.runtime.error?.(
+          danger(
+            `discord: reconnect attempts exhausted: ${event.message}. The gateway lifecycle will stop gracefully instead of crashing the process.`,
+          ),
+        );
+      }
       return "stop";
     }
     params.runtime.error?.(danger(`discord gateway error: ${event.message}`));
@@ -82,13 +92,13 @@ export async function runDiscordGatewayLifecycle(params: {
       if (decision !== "stop") {
         return "continue";
       }
-      // Don't throw for expected shutdown events. `reconnect-exhausted` can be
-      // queued just before an abort-driven shutdown flips `lifecycleStopping`,
-      // so only suppress it when shutdown is already underway.
+      // Don't throw for expected shutdown events or reconnect exhaustion.
+      // `reconnect-exhausted` can arrive at any time (health-monitor
+      // stale-socket restart, network blip, etc.) and must never crash the
+      // gateway process — the lifecycle will stop gracefully instead.
       if (
         event.type === "disallowed-intents" ||
-        (event.type === "reconnect-exhausted" &&
-          (lifecycleStopping || params.abortSignal?.aborted === true))
+        event.type === "reconnect-exhausted"
       ) {
         return "stop";
       }
@@ -122,7 +132,17 @@ export async function runDiscordGatewayLifecycle(params: {
       registerForceStop: reconnectController.registerForceStop,
     });
   } catch (err) {
-    if (!sawDisallowedIntents && !params.isDisallowedIntentsError(err)) {
+    // Reconnect exhaustion should stop the lifecycle gracefully, not crash
+    // the entire gateway process. The error has already been logged above.
+    const isReconnectExhausted =
+      err instanceof Error && /Max reconnect attempts/i.test(err.message);
+    if (isReconnectExhausted) {
+      params.runtime.error?.(
+        danger(
+          `discord: lifecycle stopped due to reconnect exhaustion for account ${params.accountId}. The channel will be marked unavailable.`,
+        ),
+      );
+    } else if (!sawDisallowedIntents && !params.isDisallowedIntentsError(err)) {
       throw err;
     }
   } finally {
