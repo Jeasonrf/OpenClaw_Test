@@ -11872,6 +11872,53 @@ export const GENERATED_BUNDLED_PLUGIN_METADATA = [
     },
   },
   {
+    dirName: "serper",
+    idHint: "serper",
+    source: {
+      source: "./index.ts",
+      built: "index.js",
+    },
+    publicSurfaceArtifacts: ["web-search-provider.js"],
+    packageName: "@openclaw/serper-plugin",
+    packageVersion: "2026.3.27",
+    packageDescription: "OpenClaw Serper (Google Search) plugin",
+    packageManifest: {
+      extensions: ["./index.ts"],
+    },
+    manifest: {
+      id: "serper",
+      configSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          webSearch: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              apiKey: {
+                type: ["string", "object"],
+              },
+            },
+          },
+        },
+      },
+      providerAuthEnvVars: {
+        serper: ["SERPER_API_KEY"],
+      },
+      uiHints: {
+        "webSearch.apiKey": {
+          label: "Serper API Key",
+          help: "Serper API key (fallback: SERPER_API_KEY env var).",
+          sensitive: true,
+          placeholder: "...",
+        },
+      },
+      contracts: {
+        webSearchProviders: ["serper"],
+      },
+    },
+  },
+  {
     dirName: "sglang",
     idHint: "sglang",
     source: {

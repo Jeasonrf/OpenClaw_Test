@@ -551,6 +551,8 @@ importers:
 
   extensions/qianfan: {}
 
+  extensions/serper: {}
+
   extensions/sglang: {}
 
   extensions/signal: {}
