@@ -1046,6 +1046,34 @@ export const GENERATED_BUNDLED_PLUGIN_METADATA = [
     },
   },
   {
+    dirName: "databricks",
+    idHint: "databricks",
+    source: {
+      source: "./index.ts",
+      built: "index.js",
+    },
+    publicSurfaceArtifacts: ["runtime-api.js"],
+    runtimeSidecarArtifacts: ["runtime-api.js"],
+    packageName: "@openclaw/databricks",
+    packageVersion: "2026.3.27",
+    packageDescription: "Databricks skill pack plugin for OpenClaw.",
+    packageManifest: {
+      extensions: ["./index.ts"],
+    },
+    manifest: {
+      id: "databricks",
+      configSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {},
+      },
+      skills: ["./skills"],
+      name: "Databricks",
+      description:
+        "Databricks skill pack for SQL operations, jobs orchestration, and Unity Catalog governance workflows.",
+    },
+  },
+  {
     dirName: "deepgram",
     idHint: "deepgram",
     source: {
