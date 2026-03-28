@@ -113,6 +113,10 @@
       "destination": "/tools/kimi-search"
     },
     {
+      "source": "/serper-search",
+      "destination": "/tools/serper-search"
+    },
+    {
       "source": "/tts",
       "destination": "/tools/tts"
     },
@@ -1142,6 +1146,7 @@
                       "tools/grok-search",
                       "tools/kimi-search",
                       "tools/perplexity-search",
+                      "tools/serper-search",
                       "tools/tavily"
                     ]
                   },
