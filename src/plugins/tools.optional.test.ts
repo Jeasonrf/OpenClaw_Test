@@ -59,7 +59,7 @@ function createResolveToolsParams(params?: {
     ...(params?.existingToolNames ? { existingToolNames: params.existingToolNames } : {}),
     ...(params?.env ? { env: params.env } : {}),
     ...(params?.suppressNameConflicts ? { suppressNameConflicts: true } : {}),
-    ...(typeof params?.allowGatewaySubagentBinding === "boolean"
+    ...(params && "allowGatewaySubagentBinding" in params
       ? { allowGatewaySubagentBinding: params.allowGatewaySubagentBinding }
       : {}),
   };
@@ -315,14 +315,22 @@ describe("resolvePluginTools optional tools", () => {
       }),
     );
 
-    const call = loadOpenClawPluginsMock.mock.calls.at(-1)?.[0] as
-      | {
-          runtimeOptions?: { allowGatewaySubagentBinding?: boolean };
-          inheritSharedRuntimeOptions?: boolean;
-        }
-      | undefined;
-    expect(call?.runtimeOptions).toBeUndefined();
-    expect(call?.inheritSharedRuntimeOptions).toBeUndefined();
+    expectLoaderCall({
+      config: expect.any(Object),
+      workspaceDir: "/tmp",
+      env: process.env,
+      logger: expect.any(Object),
+    });
+    expect(loadOpenClawPluginsMock).toHaveBeenCalledWith(
+      expect.not.objectContaining({
+        inheritSharedRuntimeOptions: true,
+      }),
+    );
+    expect(loadOpenClawPluginsMock).toHaveBeenCalledWith(
+      expect.not.objectContaining({
+        runtimeOptions: expect.anything(),
+      }),
+    );
   });
 
   it.each([

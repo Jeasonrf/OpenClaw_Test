@@ -57,12 +57,12 @@ describe("ensureRuntimePluginsLoaded", () => {
 
     expect(hoisted.resolveRuntimePluginRegistry).toHaveBeenCalledWith({
       config: {} as never,
-      workspaceDir: expectedWorkspaceDir,
+      workspaceDir: resolveUserPath("/tmp/workspace"),
       inheritSharedRuntimeOptions: true,
     });
   });
 
-  it("does not inherit shared runtime options when gateway binding is explicitly false", async () => {
+  it("does not inherit shared runtime options when gateway subagent binding is explicitly false", async () => {
     const { ensureRuntimePluginsLoaded } = await import("./runtime-plugins.js");
 
     ensureRuntimePluginsLoaded({
@@ -73,7 +73,7 @@ describe("ensureRuntimePluginsLoaded", () => {
 
     expect(hoisted.resolveRuntimePluginRegistry).toHaveBeenCalledWith({
       config: {} as never,
-      workspaceDir: expectedWorkspaceDir,
+      workspaceDir: resolveUserPath("/tmp/workspace"),
     });
   });
 });
