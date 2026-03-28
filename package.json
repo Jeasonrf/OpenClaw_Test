@@ -428,6 +428,10 @@
       "types": "./dist/plugin-sdk/google.d.ts",
       "default": "./dist/plugin-sdk/google.js"
     },
+    "./plugin-sdk/global-singleton": {
+      "types": "./dist/plugin-sdk/global-singleton.d.ts",
+      "default": "./dist/plugin-sdk/global-singleton.js"
+    },
     "./plugin-sdk/huggingface": {
       "types": "./dist/plugin-sdk/huggingface.d.ts",
       "default": "./dist/plugin-sdk/huggingface.js"
@@ -695,6 +699,10 @@
     "./plugin-sdk/plugin-entry": {
       "types": "./dist/plugin-sdk/plugin-entry.d.ts",
       "default": "./dist/plugin-sdk/plugin-entry.js"
+    },
+    "./plugin-sdk/provider-catalog-shared": {
+      "types": "./dist/plugin-sdk/provider-catalog-shared.d.ts",
+      "default": "./dist/plugin-sdk/provider-catalog-shared.js"
     },
     "./plugin-sdk/provider-catalog": {
       "types": "./dist/plugin-sdk/provider-catalog.d.ts",
