@@ -121,6 +121,10 @@ export function setGatewaySubagentRuntime(subagent: PluginRuntime["subagent"]): 
   gatewaySubagentState.subagent = subagent;
 }
 
+export function getGatewaySubagentRuntime(): PluginRuntime["subagent"] | undefined {
+  return gatewaySubagentState.subagent;
+}
+
 /**
  * Reset the process-global gateway subagent runtime.
  * Used by tests to avoid leaking gateway state across module reloads.

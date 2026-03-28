@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const hoisted = vi.hoisted(() => ({
@@ -9,6 +10,8 @@ vi.mock("../plugins/loader.js", () => ({
 }));
 
 describe("ensureRuntimePluginsLoaded", () => {
+  const expectedWorkspaceDir = resolve("/tmp/workspace");
+
   beforeEach(() => {
     hoisted.resolveRuntimePluginRegistry.mockReset();
     hoisted.resolveRuntimePluginRegistry.mockReturnValue(undefined);
@@ -39,10 +42,40 @@ describe("ensureRuntimePluginsLoaded", () => {
 
     expect(hoisted.resolveRuntimePluginRegistry).toHaveBeenCalledWith({
       config: {} as never,
-      workspaceDir: "/tmp/workspace",
+      workspaceDir: expectedWorkspaceDir,
       runtimeOptions: {
         allowGatewaySubagentBinding: true,
       },
+    });
+  });
+
+  it("inherits shared runtime options when gateway binding is unspecified", async () => {
+    const { ensureRuntimePluginsLoaded } = await import("./runtime-plugins.js");
+
+    ensureRuntimePluginsLoaded({
+      config: {} as never,
+      workspaceDir: "/tmp/workspace",
+    });
+
+    expect(hoisted.resolveRuntimePluginRegistry).toHaveBeenCalledWith({
+      config: {} as never,
+      workspaceDir: expectedWorkspaceDir,
+      inheritSharedRuntimeOptions: true,
+    });
+  });
+
+  it("does not inherit shared runtime options when gateway binding is explicitly false", async () => {
+    const { ensureRuntimePluginsLoaded } = await import("./runtime-plugins.js");
+
+    ensureRuntimePluginsLoaded({
+      config: {} as never,
+      workspaceDir: "/tmp/workspace",
+      allowGatewaySubagentBinding: false,
+    });
+
+    expect(hoisted.resolveRuntimePluginRegistry).toHaveBeenCalledWith({
+      config: {} as never,
+      workspaceDir: expectedWorkspaceDir,
     });
   });
 });

@@ -59,7 +59,9 @@ function createResolveToolsParams(params?: {
     ...(params?.existingToolNames ? { existingToolNames: params.existingToolNames } : {}),
     ...(params?.env ? { env: params.env } : {}),
     ...(params?.suppressNameConflicts ? { suppressNameConflicts: true } : {}),
-    ...(params?.allowGatewaySubagentBinding ? { allowGatewaySubagentBinding: true } : {}),
+    ...(typeof params?.allowGatewaySubagentBinding === "boolean"
+      ? { allowGatewaySubagentBinding: params.allowGatewaySubagentBinding }
+      : {}),
   };
 }
 
@@ -301,6 +303,26 @@ describe("resolvePluginTools optional tools", () => {
     resolvePluginTools(createResolveToolsParams(params));
 
     expectLoaderCall(expectedLoaderCall);
+  });
+
+  it("does not inherit shared runtime options when gateway subagent binding is explicitly false", () => {
+    setOptionalDemoRegistry();
+
+    resolvePluginTools(
+      createResolveToolsParams({
+        allowGatewaySubagentBinding: false,
+        toolAllowlist: ["optional_tool"],
+      }),
+    );
+
+    const call = loadOpenClawPluginsMock.mock.calls.at(-1)?.[0] as
+      | {
+          runtimeOptions?: { allowGatewaySubagentBinding?: boolean };
+          inheritSharedRuntimeOptions?: boolean;
+        }
+      | undefined;
+    expect(call?.runtimeOptions).toBeUndefined();
+    expect(call?.inheritSharedRuntimeOptions).toBeUndefined();
   });
 
   it.each([

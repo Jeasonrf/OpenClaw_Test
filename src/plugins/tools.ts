@@ -68,17 +68,19 @@ export function resolvePluginTools(params: {
     return [];
   }
 
-  const loadOptions = {
+  const loadOptions: Parameters<typeof resolveRuntimePluginRegistry>[0] = {
     config: effectiveConfig,
     workspaceDir: params.context.workspaceDir,
-    runtimeOptions: params.allowGatewaySubagentBinding
-      ? {
-          allowGatewaySubagentBinding: true,
-        }
-      : undefined,
     env,
     logger: createPluginLoaderLogger(log),
   };
+  if (params.allowGatewaySubagentBinding === true) {
+    loadOptions.runtimeOptions = {
+      allowGatewaySubagentBinding: true,
+    };
+  } else if (params.allowGatewaySubagentBinding === undefined) {
+    loadOptions.inheritSharedRuntimeOptions = true;
+  }
   const registry = resolveRuntimePluginRegistry(loadOptions);
   if (!registry) {
     return [];
