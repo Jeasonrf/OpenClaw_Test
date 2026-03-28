@@ -12,7 +12,7 @@ import {
 import { createStartAccountContext } from "../../../test/helpers/extensions/start-account-context.js";
 import type { OpenClawConfig, PluginRuntime, ResolvedLineAccount } from "../api.js";
 import { linePlugin } from "./channel.js";
-import { setLineRuntime } from "./runtime.js";
+import { clearLineRuntime, setLineRuntime } from "./runtime.js";
 
 const { getBotInfoMock, MessagingApiClientMock } = vi.hoisted(() => {
   const getBotInfoMock = vi.fn();
@@ -186,6 +186,7 @@ describe("probeLineBot", () => {
   });
 
   afterEach(() => {
+    clearLineRuntime();
     vi.useRealTimers();
     getBotInfoMock.mockClear();
   });
@@ -217,6 +218,41 @@ describe("probeLineBot", () => {
   });
 });
 
+describe("linePlugin status.probeAccount", () => {
+  it("falls back to the direct probe helper when runtime is not initialized", async () => {
+    MessagingApiClientMock.mockReset();
+    MessagingApiClientMock.mockImplementation(function () {
+      return { getBotInfo: getBotInfoMock };
+    });
+    getBotInfoMock.mockResolvedValue({
+      displayName: "OpenClaw",
+      userId: "U123",
+      basicId: "@openclaw",
+      pictureUrl: "https://example.com/bot.png",
+    });
+
+    const { linePlugin: freshLinePlugin } = await import("./channel.js");
+    const { clearLineRuntime: clearFreshLineRuntime } = await import("./runtime.js");
+    const { probeLineBot: directProbeLineBot } = await import("./probe.js");
+    clearFreshLineRuntime();
+    const params = {
+      cfg: {} as OpenClawConfig,
+      account: {
+        accountId: "default",
+        enabled: true,
+        channelAccessToken: "token",
+        channelSecret: "secret",
+        tokenSource: "config",
+      } as ResolvedLineAccount,
+      timeoutMs: 50,
+    };
+
+    await expect(freshLinePlugin.status!.probeAccount!(params)).resolves.toEqual(
+      await directProbeLineBot("token", 50),
+    );
+  });
+});
+
 describe("line runtime api", () => {
   it("loads through Jiti without duplicate export errors", () => {
     const runtimeApiPath = path.join(process.cwd(), "extensions", "line", "runtime-api.ts");
@@ -242,8 +278,12 @@ describe("line runtime api", () => {
     });
   }, 240_000);
 
-  it("keeps the LINE runtime barrel self-contained ahead of the plugin-sdk facade", () => {
+  it("keeps the LINE runtime barrel self-contained", () => {
     const runtimeApiPath = path.join(process.cwd(), "extensions", "line", "runtime-api.ts");
+    expect(collectRuntimeApiPreExports(runtimeApiPath)).toEqual([]);
+    const runtimeApiSource = readFileSync(runtimeApiPath, "utf8");
+
+    expect(runtimeApiSource).not.toContain("openclaw/plugin-sdk/line-runtime");
     expect(collectRuntimeApiPreExports(runtimeApiPath)).toEqual([]);
   });
 });

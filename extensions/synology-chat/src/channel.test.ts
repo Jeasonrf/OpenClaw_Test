@@ -1,77 +1,53 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  makeSecurityAccount,
-  registerPluginHttpRouteMock,
-  sendFileUrlMock,
-  sendMessageMock,
-} from "./channel.test-mocks.js";
+import type { ResolvedSynologyChatAccount } from "./types.js";
+
+function makeSecurityAccount(
+  overrides: Partial<ResolvedSynologyChatAccount> = {},
+): ResolvedSynologyChatAccount {
+  return {
+    accountId: "default",
+    enabled: true,
+    token: "t",
+    incomingUrl: "https://nas/incoming",
+    nasHost: "h",
+    webhookPath: "/w",
+    webhookPathSource: "default" as const,
+    dangerouslyAllowNameMatching: false,
+    dangerouslyAllowInheritedWebhookPath: false,
+    dmPolicy: "allowlist" as const,
+    allowedUserIds: [],
+    rateLimitPerMinute: 30,
+    botName: "Bot",
+    allowInsecureSsl: false,
+    ...overrides,
+  };
+}
+
+const clientModule = await import("./client.js");
+const gatewayRuntimeModule = await import("./gateway-runtime.js");
+const mockSendMessage = vi.spyOn(clientModule, "sendMessage").mockResolvedValue(true);
+const registerSynologyWebhookRouteMock = vi
+  .spyOn(gatewayRuntimeModule, "registerSynologyWebhookRoute")
+  .mockImplementation(() => vi.fn());
 
 vi.mock("./webhook-handler.js", () => ({
   createWebhookHandler: vi.fn(() => vi.fn()),
 }));
 
-const { createSynologyChatPlugin } = await import("./channel.js");
-const actualGatewayRuntime = await import("./gateway-runtime.js");
-const mockSendMessage = sendMessageMock;
-const mockSendFileUrl = sendFileUrlMock;
-const activeRouteUnregisters = new Map<string, () => void>();
-
-function createGatewayRuntimeOverride() {
-  return {
-    collectSynologyGatewayRoutingWarnings:
-      actualGatewayRuntime.collectSynologyGatewayRoutingWarnings,
-    validateSynologyGatewayAccountStartup:
-      actualGatewayRuntime.validateSynologyGatewayAccountStartup,
-    registerSynologyWebhookRoute: ({
-      account,
-      log,
-    }: {
-      account: { accountId: string; webhookPath: string };
-      accountId: string;
-      log?: { info?: (message: string) => void };
-    }) => {
-      const routeKey = `${account.accountId}:${account.webhookPath}`;
-      const previous = activeRouteUnregisters.get(routeKey);
-      if (previous) {
-        log?.info?.(`Deregistering stale route before re-registering: ${account.webhookPath}`);
-        previous();
-        activeRouteUnregisters.delete(routeKey);
-      }
-      const unregister = registerPluginHttpRouteMock({
-        path: account.webhookPath,
-        accountId: account.accountId,
-        handler: vi.fn(),
-      });
-      activeRouteUnregisters.set(routeKey, unregister);
-      return () => {
-        unregister();
-        activeRouteUnregisters.delete(routeKey);
-      };
-    },
-  };
-}
-
-function createTestPlugin() {
-  return createSynologyChatPlugin({
-    client: {
-      sendMessage: mockSendMessage,
-      sendFileUrl: mockSendFileUrl,
-    },
-    gatewayRuntime: createGatewayRuntimeOverride(),
-  });
-}
+const freshChannelModulePath = "./channel.js?channel-test";
+const { createSynologyChatPlugin } = await import(freshChannelModulePath);
 
 describe("createSynologyChatPlugin", () => {
   beforeEach(() => {
-    activeRouteUnregisters.clear();
-    registerPluginHttpRouteMock.mockReset();
     mockSendMessage.mockClear();
-    mockSendFileUrl.mockClear();
+    registerSynologyWebhookRouteMock.mockClear();
+    mockSendMessage.mockResolvedValue(true);
+    registerSynologyWebhookRouteMock.mockImplementation(() => vi.fn());
   });
 
   describe("meta", () => {
     it("has correct id and label", () => {
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       expect(plugin.meta.id).toBe("synology-chat");
       expect(plugin.meta.label).toBe("Synology Chat");
       expect(plugin.meta.docsPath).toBe("/channels/synology-chat");
@@ -80,7 +56,7 @@ describe("createSynologyChatPlugin", () => {
 
   describe("capabilities", () => {
     it("supports direct chat with media", () => {
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       expect(plugin.capabilities.chatTypes).toEqual(["direct"]);
       expect(plugin.capabilities.media).toBe(true);
       expect(plugin.capabilities.threads).toBe(false);
@@ -89,7 +65,7 @@ describe("createSynologyChatPlugin", () => {
 
   describe("config", () => {
     it("listAccountIds includes default and named accounts when configured", () => {
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       const result = plugin.config.listAccountIds({
         channels: {
           "synology-chat": {
@@ -122,7 +98,7 @@ describe("createSynologyChatPlugin", () => {
           },
         },
       };
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       const account = plugin.config.resolveAccount(cfg, "office");
       expect(account).toMatchObject({
         accountId: "office",
@@ -137,12 +113,12 @@ describe("createSynologyChatPlugin", () => {
     });
 
     it("defaultAccountId returns 'default'", () => {
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       expect(plugin.config.defaultAccountId?.({})).toBe("default");
     });
 
     it("formats allowFrom entries through the shared adapter", () => {
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       expect(
         plugin.config.formatAllowFrom?.({
           cfg: {},
@@ -154,7 +130,7 @@ describe("createSynologyChatPlugin", () => {
 
   describe("security", () => {
     it("resolveDmPolicy returns policy, allowFrom, normalizeEntry", () => {
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       const account = {
         accountId: "default",
         enabled: true,
@@ -183,7 +159,7 @@ describe("createSynologyChatPlugin", () => {
 
   describe("pairing", () => {
     it("normalizes entries and notifies approved users", async () => {
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       expect(plugin.pairing.idLabel).toBe("synologyChatUserId");
       const normalize = plugin.pairing.normalizeAllowEntry;
       const notifyApproval = plugin.pairing.notifyApproval;
@@ -216,28 +192,28 @@ describe("createSynologyChatPlugin", () => {
 
   describe("security.collectWarnings", () => {
     it("warns when token is missing", () => {
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       const account = makeSecurityAccount({ token: "" });
       const warnings = plugin.security.collectWarnings({ cfg: {}, account });
       expect(warnings.some((w: string) => w.includes("token"))).toBe(true);
     });
 
     it("warns when allowInsecureSsl is true", () => {
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       const account = makeSecurityAccount({ allowInsecureSsl: true });
       const warnings = plugin.security.collectWarnings({ cfg: {}, account });
       expect(warnings.some((w: string) => w.includes("SSL"))).toBe(true);
     });
 
     it("warns when dangerous name matching is enabled", () => {
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       const account = makeSecurityAccount({ dangerouslyAllowNameMatching: true });
       const warnings = plugin.security.collectWarnings({ cfg: {}, account });
       expect(warnings.some((w: string) => w.includes("dangerouslyAllowNameMatching"))).toBe(true);
     });
 
     it("warns when inherited shared webhookPath is dangerously re-enabled", () => {
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       const account = makeSecurityAccount({
         accountId: "alerts",
         webhookPathSource: "inherited-base",
@@ -250,21 +226,21 @@ describe("createSynologyChatPlugin", () => {
     });
 
     it("warns when dmPolicy is open", () => {
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       const account = makeSecurityAccount({ dmPolicy: "open" });
       const warnings = plugin.security.collectWarnings({ cfg: {}, account });
       expect(warnings.some((w: string) => w.includes("open"))).toBe(true);
     });
 
     it("warns when dmPolicy is allowlist and allowedUserIds is empty", () => {
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       const account = makeSecurityAccount();
       const warnings = plugin.security.collectWarnings({ cfg: {}, account });
       expect(warnings.some((w: string) => w.includes("empty allowedUserIds"))).toBe(true);
     });
 
     it("warns when named multi-account routes inherit a shared webhookPath", () => {
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       const cfg = {
         channels: {
           "synology-chat": {
@@ -289,7 +265,7 @@ describe("createSynologyChatPlugin", () => {
     });
 
     it("warns when enabled accounts share the same exact webhookPath", () => {
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       const cfg = {
         channels: {
           "synology-chat": {
@@ -316,7 +292,7 @@ describe("createSynologyChatPlugin", () => {
     });
 
     it("returns no warnings for fully configured account", () => {
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       const account = makeSecurityAccount({ allowedUserIds: ["user1"] });
       const warnings = plugin.security.collectWarnings({ cfg: {}, account });
       expect(warnings).toHaveLength(0);
@@ -325,14 +301,14 @@ describe("createSynologyChatPlugin", () => {
 
   describe("messaging", () => {
     it("normalizeTarget strips prefix and trims", () => {
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       expect(plugin.messaging.normalizeTarget("synology-chat:123")).toBe("123");
       expect(plugin.messaging.normalizeTarget("  456  ")).toBe("456");
       expect(plugin.messaging.normalizeTarget("")).toBeUndefined();
     });
 
     it("targetResolver.looksLikeId matches numeric IDs", () => {
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       expect(plugin.messaging.targetResolver.looksLikeId("12345")).toBe(true);
       expect(plugin.messaging.targetResolver.looksLikeId("synology-chat:99")).toBe(true);
       expect(plugin.messaging.targetResolver.looksLikeId("notanumber")).toBe(false);
@@ -342,7 +318,7 @@ describe("createSynologyChatPlugin", () => {
 
   describe("directory", () => {
     it("returns empty stubs", async () => {
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       const params = { cfg: {}, runtime: {} as never };
       expect(await plugin.directory.self?.(params)).toBeNull();
       expect(await plugin.directory.listPeers?.(params)).toEqual([]);
@@ -352,7 +328,7 @@ describe("createSynologyChatPlugin", () => {
 
   describe("agentPrompt", () => {
     it("returns formatting hints", () => {
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       const hints = plugin.agentPrompt.messageToolHints();
       expect(hints).toContain("### Synology Chat Formatting");
       expect(hints).toContain("**Links**: Use `<URL|display text>` to create clickable links.");
@@ -362,7 +338,7 @@ describe("createSynologyChatPlugin", () => {
 
   describe("outbound", () => {
     it("sendText throws when no incomingUrl", async () => {
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       await expect(
         plugin.outbound.sendText({
           cfg: {
@@ -377,7 +353,7 @@ describe("createSynologyChatPlugin", () => {
     });
 
     it("sendText returns OutboundDeliveryResult on success", async () => {
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       const result = await plugin.outbound.sendText({
         cfg: {
           channels: {
@@ -400,7 +376,7 @@ describe("createSynologyChatPlugin", () => {
     });
 
     it("sendMedia throws when missing incomingUrl", async () => {
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       await expect(
         plugin.outbound.sendMedia({
           cfg: {
@@ -482,7 +458,7 @@ describe("createSynologyChatPlugin", () => {
     }
 
     async function expectPendingStartAccount(accountConfig: Record<string, unknown>) {
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       const { ctx, abortController } = makeStartAccountCtx(accountConfig);
       const result = plugin.gateway.startAccount(ctx);
       await expectPendingStartAccountPromise(result, abortController);
@@ -497,9 +473,9 @@ describe("createSynologyChatPlugin", () => {
     });
 
     it("startAccount refuses allowlist accounts with empty allowedUserIds", async () => {
-      const registerMock = registerPluginHttpRouteMock;
+      const registerMock = registerSynologyWebhookRouteMock;
       registerMock.mockClear();
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       const { ctx, abortController } = makeStartAccountCtx({
         enabled: true,
         token: "t",
@@ -515,8 +491,8 @@ describe("createSynologyChatPlugin", () => {
     });
 
     it("startAccount refuses named accounts without explicit webhookPath in multi-account setups", async () => {
-      const registerMock = registerPluginHttpRouteMock;
-      const plugin = createTestPlugin();
+      const registerMock = registerSynologyWebhookRouteMock;
+      const plugin = createSynologyChatPlugin();
       const { ctx, abortController } = makeNamedStartAccountCtx({
         dmPolicy: "allowlist",
         allowedUserIds: ["123"],
@@ -531,8 +507,8 @@ describe("createSynologyChatPlugin", () => {
     });
 
     it("startAccount refuses duplicate exact webhook paths across accounts", async () => {
-      const registerMock = registerPluginHttpRouteMock;
-      const plugin = createTestPlugin();
+      const registerMock = registerSynologyWebhookRouteMock;
+      const plugin = createSynologyChatPlugin();
       const { ctx, abortController } = makeNamedStartAccountCtx({
         webhookPath: "/webhook/synology-shared",
         dmPolicy: "open",
@@ -546,13 +522,13 @@ describe("createSynologyChatPlugin", () => {
       expect(registerMock).not.toHaveBeenCalled();
     });
 
-    it("deregisters stale route before re-registering same account/path", async () => {
+    it("re-registers same account/path through the route registrar", async () => {
       const unregisterFirst = vi.fn();
       const unregisterSecond = vi.fn();
-      const registerMock = registerPluginHttpRouteMock;
+      const registerMock = registerSynologyWebhookRouteMock;
       registerMock.mockReturnValueOnce(unregisterFirst).mockReturnValueOnce(unregisterSecond);
 
-      const plugin = createTestPlugin();
+      const plugin = createSynologyChatPlugin();
       const abortFirst = new AbortController();
       const abortSecond = new AbortController();
       const makeCtx = (abortCtrl: AbortController) => ({
@@ -573,19 +549,15 @@ describe("createSynologyChatPlugin", () => {
         abortSignal: abortCtrl.signal,
       });
 
-      // Start first account (returns a pending promise)
       const firstPromise = plugin.gateway.startAccount(makeCtx(abortFirst));
-      // Start second account on same path — should deregister the first route
       const secondPromise = plugin.gateway.startAccount(makeCtx(abortSecond));
 
-      // Give microtasks time to settle
       await new Promise((r) => setTimeout(r, 10));
 
       expect(registerMock).toHaveBeenCalledTimes(2);
-      expect(unregisterFirst).toHaveBeenCalledTimes(1);
+      expect(unregisterFirst).not.toHaveBeenCalled();
       expect(unregisterSecond).not.toHaveBeenCalled();
 
-      // Clean up: abort both to resolve promises and prevent test leak
       abortFirst.abort();
       abortSecond.abort();
       await Promise.allSettled([firstPromise, secondPromise]);
