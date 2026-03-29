@@ -31,6 +31,10 @@ import {
   shouldWakeFromRestartSentinel,
 } from "./server-restart-sentinel.js";
 import { startGatewayMemoryBackend } from "./server-startup-memory.js";
+import {
+  applyConfiguredSessionUsageCacheLimit,
+  prewarmSessionUsageCache,
+} from "./session-utils.js";
 
 const SESSION_LOCK_STALE_MS = 30 * 60 * 1000;
 
@@ -67,7 +71,7 @@ export async function startGatewaySidecars(params: {
   defaultWorkspaceDir: string;
   deps: CliDeps;
   startChannels: () => Promise<void>;
-  log: { warn: (msg: string) => void };
+  log: { info: (msg: string) => void; warn: (msg: string) => void };
   logHooks: {
     info: (msg: string) => void;
     warn: (msg: string) => void;
@@ -75,6 +79,10 @@ export async function startGatewaySidecars(params: {
   };
   logChannels: { info: (msg: string) => void; error: (msg: string) => void };
 }) {
+  // Apply the configured limit before any startup awaits so early sessions.list
+  // calls observe the operator-selected capacity immediately after gateway boot.
+  applyConfiguredSessionUsageCacheLimit(params.cfg);
+
   try {
     const stateDir = resolveStateDir(process.env);
     const sessionDirs = await resolveAgentSessionDirs(stateDir);
@@ -204,6 +212,10 @@ export async function startGatewaySidecars(params: {
 
   void startGatewayMemoryBackend({ cfg: params.cfg, log: params.log }).catch((err) => {
     params.log.warn(`qmd memory startup initialization failed: ${String(err)}`);
+  });
+
+  void prewarmSessionUsageCache({ cfg: params.cfg, log: params.log }).catch((err) => {
+    params.log.warn(`session usage cache prewarm failed: ${String(err)}`);
   });
 
   if (shouldWakeFromRestartSentinel()) {
