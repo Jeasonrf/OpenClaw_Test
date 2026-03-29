@@ -9,11 +9,15 @@ vi.mock("./accounts.js", () => ({
   resolveMattermostAccount,
 }));
 
-vi.mock("./client.js", () => ({
-  createMattermostClient,
-  fetchMattermostUser,
-  normalizeMattermostBaseUrl,
-}));
+vi.mock("./client.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./client.js")>();
+  return {
+    ...actual,
+    createMattermostClient,
+    fetchMattermostUser,
+    normalizeMattermostBaseUrl,
+  };
+});
 
 describe("mattermost target resolution", () => {
   beforeEach(() => {
