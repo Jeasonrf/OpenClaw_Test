@@ -4,6 +4,7 @@ export async function loadGeneratedBundledPluginEntries() {
   const [
     acpxPluginModule,
     amazonBedrockPluginModule,
+    aniPluginModule,
     anthropicPluginModule,
     bluebubblesPluginModule,
     bravePluginModule,
@@ -83,6 +84,7 @@ export async function loadGeneratedBundledPluginEntries() {
   ] = await Promise.all([
     import("../../extensions/acpx/index.js"),
     import("../../extensions/amazon-bedrock/index.js"),
+    import("../../extensions/ani/index.js"),
     import("../../extensions/anthropic/index.js"),
     import("../../extensions/bluebubbles/index.js"),
     import("../../extensions/brave/index.js"),
@@ -163,6 +165,7 @@ export async function loadGeneratedBundledPluginEntries() {
   return [
     acpxPluginModule.default,
     amazonBedrockPluginModule.default,
+    aniPluginModule.default,
     anthropicPluginModule.default,
     bluebubblesPluginModule.default,
     bravePluginModule.default,
