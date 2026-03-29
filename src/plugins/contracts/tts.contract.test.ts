@@ -469,6 +469,45 @@ describe("tts", () => {
       expect(openaiOverrides?.voice).toBeUndefined();
       expect(result.warnings).toContain('invalid OpenAI voice "kokoro-chinese"');
     });
+
+    it("ignores TTS directives inside inline code", () => {
+      const policy = resolveModelOverridePolicy({ enabled: true, allowProvider: true });
+      const input = "Use `[[tts:voice=Audrey]]` to change the voice.";
+      const result = parseTtsDirectives(input, policy);
+
+      expect(result.hasDirective).toBe(false);
+      expect(result.cleanedText).toBe(input);
+      expect(result.overrides.provider).toBeUndefined();
+    });
+
+    it("ignores TTS directives inside fenced code blocks", () => {
+      const policy = resolveModelOverridePolicy({
+        enabled: true,
+        allowProvider: true,
+        allowText: true,
+      });
+      const input =
+        "Here is an example:\n\n" +
+        "```\n[[tts:text]]hello[[/tts:text]]\n[[tts:provider=elevenlabs]]\n```\n\n" +
+        "That was just an example.";
+      const result = parseTtsDirectives(input, policy);
+
+      expect(result.hasDirective).toBe(false);
+      expect(result.cleanedText).toBe(input);
+      expect(result.overrides.provider).toBeUndefined();
+      expect(result.ttsText).toBeUndefined();
+    });
+
+    it("processes directives outside code but preserves code blocks", () => {
+      const policy = resolveModelOverridePolicy({ enabled: true, allowProvider: true });
+      const input = "Say hello [[tts:provider=elevenlabs]] with `some code` here.";
+      const result = parseTtsDirectives(input, policy);
+
+      expect(result.hasDirective).toBe(true);
+      expect(result.overrides.provider).toBe("elevenlabs");
+      expect(result.cleanedText).toContain("`some code`");
+      expect(result.cleanedText).not.toContain("[[tts:");
+    });
   });
 
   describe("summarizeText", () => {

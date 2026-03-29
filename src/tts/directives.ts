@@ -37,6 +37,23 @@ function resolveDirectiveProviderConfig(
   return options?.providerConfigs?.[provider.id];
 }
 
+/**
+ * Temporarily replace fenced code blocks (``` ... ```) and inline code (` ... `)
+ * with placeholders so that literal TTS directive examples inside code are not
+ * interpreted as active directives.
+ */
+function maskCodeBlocks(text: string): { masked: string; restore: (s: string) => string } {
+  const placeholders: string[] = [];
+  const masked = text.replace(/```[\s\S]*?```|`[^`]+`/g, (match) => {
+    const idx = placeholders.length;
+    placeholders.push(match);
+    return `\uFDD0CODE${idx}\uFDD0`;
+  });
+  const restore = (s: string): string =>
+    s.replace(/\uFDD0CODE(\d+)\uFDD0/g, (_m, idx: string) => placeholders[Number(idx)] ?? "");
+  return { masked, restore };
+}
+
 export function parseTtsDirectives(
   text: string,
   policy: SpeechModelOverridePolicy,
@@ -49,7 +66,8 @@ export function parseTtsDirectives(
   const providers = resolveDirectiveProviders(options);
   const overrides: TtsDirectiveOverrides = {};
   const warnings: string[] = [];
-  let cleanedText = text;
+  const { masked, restore } = maskCodeBlocks(text);
+  let cleanedText = masked;
   let hasDirective = false;
 
   const blockRegex = /\[\[tts:text\]\]([\s\S]*?)\[\[\/tts:text\]\]/gi;
@@ -124,7 +142,7 @@ export function parseTtsDirectives(
   });
 
   return {
-    cleanedText,
+    cleanedText: restore(cleanedText),
     ttsText: overrides.ttsText,
     hasDirective,
     overrides,
