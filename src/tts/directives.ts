@@ -37,6 +37,33 @@ function resolveDirectiveProviderConfig(
   return options?.providerConfigs?.[provider.id];
 }
 
+/**
+ * Temporarily replace fenced code blocks (``` ... ```) and inline code (` ... `)
+ * with placeholders so that literal TTS directive examples inside code are not
+ * interpreted as active directives.
+ */
+function maskCodeBlocks(text: string): { masked: string; restore: (s: string) => string } {
+  const noop = (s: string): string => s;
+  if (!text.includes("`") && !text.includes("~")) {
+    return { masked: text, restore: noop };
+  }
+
+  const nonce = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+  const placeholders: string[] = [];
+  // Match fenced blocks (line-anchored, CommonMark 0-3 spaces indent + trailing spaces) then inline spans
+  const codePattern =
+    /^ {0,3}(`{3,})[^\n]*\r?\n[\s\S]*?\r?\n {0,3}\1[ \t]*|^ {0,3}(~{3,})[^\n]*\r?\n[\s\S]*?\r?\n {0,3}\2[ \t]*|(`+)[^\n]*?\3/gm;
+  const masked = text.replace(codePattern, (match) => {
+    const idx = placeholders.length;
+    placeholders.push(match);
+    return `\uFDD0${nonce}${idx}\uFDD0`;
+  });
+  const tag = new RegExp(`\uFDD0${nonce}(\\d+)\uFDD0`, "g");
+  const restore = (s: string): string =>
+    s.replace(tag, (m, idx: string) => placeholders[Number(idx)] ?? m);
+  return { masked, restore };
+}
+
 export function parseTtsDirectives(
   text: string,
   policy: SpeechModelOverridePolicy,
@@ -49,14 +76,15 @@ export function parseTtsDirectives(
   const providers = resolveDirectiveProviders(options);
   const overrides: TtsDirectiveOverrides = {};
   const warnings: string[] = [];
-  let cleanedText = text;
+  const { masked, restore } = maskCodeBlocks(text);
+  let cleanedText = masked;
   let hasDirective = false;
 
   const blockRegex = /\[\[tts:text\]\]([\s\S]*?)\[\[\/tts:text\]\]/gi;
   cleanedText = cleanedText.replace(blockRegex, (_match, inner: string) => {
     hasDirective = true;
     if (policy.allowText && overrides.ttsText == null) {
-      overrides.ttsText = inner.trim();
+      overrides.ttsText = restore(inner.trim());
     }
     return "";
   });
@@ -124,7 +152,7 @@ export function parseTtsDirectives(
   });
 
   return {
-    cleanedText,
+    cleanedText: restore(cleanedText),
     ttsText: overrides.ttsText,
     hasDirective,
     overrides,
