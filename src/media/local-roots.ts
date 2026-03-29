@@ -2,13 +2,14 @@ import path from "node:path";
 import { resolveAgentWorkspaceDir } from "../agents/agent-scope.js";
 import {
   resolveEffectiveToolFsRootExpansionAllowed,
-  resolveEffectiveToolFsWorkspaceOnly,
+  resolveToolFsConfig,
 } from "../agents/tool-fs-policy.js";
 import type { OpenClawConfig } from "../config/config.js";
 import { resolveStateDir } from "../config/paths.js";
 import { safeFileURLToPath } from "../infra/local-file-access.js";
 import { resolvePreferredOpenClawTmpDir } from "../infra/tmp-openclaw-dir.js";
 import { resolveUserPath } from "../utils.js";
+import type { LocalMediaRoot } from "./local-media-access.js";
 
 type BuildMediaLocalRootsOptions = {
   preferredTmpDir?: string;
@@ -47,7 +48,14 @@ export function getDefaultMediaLocalRoots(): readonly string[] {
 export function getAgentScopedMediaLocalRoots(
   cfg: OpenClawConfig,
   agentId?: string,
-): readonly string[] {
+): readonly LocalMediaRoot[] {
+  const fsConfig = resolveToolFsConfig({ cfg, agentId });
+  if (fsConfig.roots !== undefined) {
+    return fsConfig.roots.map((root) => ({
+      ...root,
+      path: path.resolve(root.path),
+    }));
+  }
   const roots = buildMediaLocalRoots(resolveStateDir());
   if (!agentId?.trim()) {
     return roots;
@@ -110,13 +118,18 @@ export function getAgentScopedMediaLocalRootsForSources(params: {
   cfg: OpenClawConfig;
   agentId?: string;
   mediaSources?: readonly string[];
-}): readonly string[] {
+}): readonly LocalMediaRoot[] {
+  const fsConfig = resolveToolFsConfig({ cfg: params.cfg, agentId: params.agentId });
   const roots = getAgentScopedMediaLocalRoots(params.cfg, params.agentId);
-  if (resolveEffectiveToolFsWorkspaceOnly({ cfg: params.cfg, agentId: params.agentId })) {
+  if (fsConfig.roots !== undefined) {
     return roots;
+  }
+  const fallbackRoots = roots.filter((root): root is string => typeof root === "string");
+  if (fsConfig.workspaceOnly) {
+    return fallbackRoots;
   }
   if (!resolveEffectiveToolFsRootExpansionAllowed({ cfg: params.cfg, agentId: params.agentId })) {
-    return roots;
+    return fallbackRoots;
   }
-  return appendLocalMediaParentRoots(roots, params.mediaSources);
+  return appendLocalMediaParentRoots(fallbackRoots, params.mediaSources);
 }
