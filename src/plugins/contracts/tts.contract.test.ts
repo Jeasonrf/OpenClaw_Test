@@ -609,6 +609,15 @@ describe("tts", () => {
       expect(result.hasDirective).toBe(false);
       expect(result.cleanedText).toBe(input);
     });
+
+    it("ignores TTS directives inside triple-backtick inline code spans", () => {
+      const policy = resolveModelOverridePolicy({ enabled: true, allowProvider: true });
+      const input = "Use ``` [[tts:voice=Audrey]] ``` in your text";
+      const result = parseTtsDirectives(input, policy);
+
+      expect(result.hasDirective).toBe(false);
+      expect(result.cleanedText).toBe(input);
+    });
   });
 
   describe("summarizeText", () => {
