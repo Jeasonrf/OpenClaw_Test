@@ -97,6 +97,7 @@ import {
   reconcileAcpThreadBindingsOnStartup,
 } from "./thread-bindings.js";
 import { formatThreadBindingDurationLabel } from "./thread-bindings.messages.js";
+import { DISCORD_DEFAULT_LISTENER_TIMEOUT_MS } from "./timeouts.js";
 
 export type MonitorDiscordOpts = {
   token?: string;
@@ -751,10 +752,9 @@ export async function monitorDiscordProvider(opts: MonitorDiscordOpts = {}) {
       clientPlugins.push(new VoicePlugin());
     }
     // Pass eventQueue config to Carbon so the gateway listener budget can be tuned.
-    // Default listenerTimeout is 120s (Carbon defaults to 30s, which is too short for some
-    // Discord normalization/enqueue work).
+    // Carbon's own default is shorter; OpenClaw raises the floor via DISCORD_DEFAULT_LISTENER_TIMEOUT_MS.
     const eventQueueOpts = {
-      listenerTimeout: 120_000,
+      listenerTimeout: DISCORD_DEFAULT_LISTENER_TIMEOUT_MS,
       ...discordCfg.eventQueue,
     };
     const client = new Client(
