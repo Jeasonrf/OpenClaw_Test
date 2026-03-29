@@ -21,10 +21,8 @@ vi.mock("./accounts.js", () => {
   };
 });
 
-vi.mock("./client.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./client.js")>();
+vi.mock("./client.js", () => {
   return {
-    ...actual,
     createMattermostClient: createMattermostClientMock,
     fetchMattermostMe: fetchMattermostMeMock,
   };

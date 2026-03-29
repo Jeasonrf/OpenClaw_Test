@@ -9,24 +9,11 @@ const registerSlashCommands = vi.hoisted(() => vi.fn());
 const resolveCallbackUrl = vi.hoisted(() => vi.fn());
 const resolveSlashCommandConfig = vi.hoisted(() => vi.fn());
 const activateSlashCommands = vi.hoisted(() => vi.fn());
-const createDedupeCache = vi.hoisted(() =>
-  vi.fn(() => ({
-    check: () => false,
-  })),
-);
 
-vi.mock("./runtime-api.js", () => {
-  return {
-    createDedupeCache,
-    listSkillCommandsForAgents,
-    parseStrictPositiveInteger,
-    rawDataToString: vi.fn((value: unknown) => String(value ?? "")),
-    resolveThreadSessionKeys: vi.fn((params: { baseSessionKey: string }) => ({
-      sessionKey: params.baseSessionKey,
-      parentSessionKey: undefined,
-    })),
-  };
-});
+vi.mock("./runtime-api.js", () => ({
+  listSkillCommandsForAgents,
+  parseStrictPositiveInteger,
+}));
 
 vi.mock("./client.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./client.js")>();
