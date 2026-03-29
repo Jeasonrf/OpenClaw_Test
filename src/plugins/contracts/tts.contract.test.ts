@@ -498,6 +498,20 @@ describe("tts", () => {
       expect(result.ttsText).toBeUndefined();
     });
 
+    it("preserves original code in ttsText without placeholder leakage", () => {
+      const policy = resolveModelOverridePolicy({
+        enabled: true,
+        allowProvider: true,
+        allowText: true,
+      });
+      const input = "[[tts:text]]Use `const x = 1;` in your code[[/tts:text]]";
+      const result = parseTtsDirectives(input, policy);
+
+      expect(result.hasDirective).toBe(true);
+      expect(result.ttsText).toBe("Use `const x = 1;` in your code");
+      expect(result.ttsText).not.toContain("\uFDD0");
+    });
+
     it("processes directives outside code but preserves code blocks", () => {
       const policy = resolveModelOverridePolicy({ enabled: true, allowProvider: true });
       const input = "Say hello [[tts:provider=elevenlabs]] with `some code` here.";

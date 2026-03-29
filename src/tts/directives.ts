@@ -50,7 +50,7 @@ function maskCodeBlocks(text: string): { masked: string; restore: (s: string) =>
     return `\uFDD0CODE${idx}\uFDD0`;
   });
   const restore = (s: string): string =>
-    s.replace(/\uFDD0CODE(\d+)\uFDD0/g, (_m, idx: string) => placeholders[Number(idx)] ?? "");
+    s.replace(/\uFDD0CODE(\d+)\uFDD0/g, (m, idx: string) => placeholders[Number(idx)] ?? m);
   return { masked, restore };
 }
 
@@ -74,7 +74,7 @@ export function parseTtsDirectives(
   cleanedText = cleanedText.replace(blockRegex, (_match, inner: string) => {
     hasDirective = true;
     if (policy.allowText && overrides.ttsText == null) {
-      overrides.ttsText = inner.trim();
+      overrides.ttsText = restore(inner.trim());
     }
     return "";
   });
