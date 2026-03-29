@@ -1,12 +1,16 @@
 import fs from "node:fs/promises";
 import JSON5 from "json5";
-import { DEFAULT_AGENT_WORKSPACE_DIR, ensureAgentWorkspace } from "../agents/workspace.js";
+import {
+  ensureAgentWorkspace,
+  portableDefaultAgentWorkspacePath,
+  workspaceResolvedDirToConfigValue,
+} from "../agents/workspace.js";
 import { type OpenClawConfig, createConfigIO, writeConfigFile } from "../config/config.js";
 import { formatConfigPath, logConfigUpdated } from "../config/logging.js";
 import { resolveSessionTranscriptsDir } from "../config/sessions.js";
 import type { RuntimeEnv } from "../runtime.js";
 import { defaultRuntime } from "../runtime.js";
-import { shortenHomePath } from "../utils.js";
+import { resolveUserPath, shortenHomePath } from "../utils.js";
 
 async function readConfigFileRaw(configPath: string): Promise<{
   exists: boolean;
@@ -39,7 +43,12 @@ export async function setupCommand(
   const cfg = existingRaw.parsed;
   const defaults = cfg.agents?.defaults ?? {};
 
-  const workspace = desiredWorkspace ?? defaults.workspace ?? DEFAULT_AGENT_WORKSPACE_DIR;
+  const rawWorkspace =
+    desiredWorkspace?.trim() ||
+    (typeof defaults.workspace === "string" ? defaults.workspace.trim() : "") ||
+    portableDefaultAgentWorkspacePath();
+  const resolvedWorkspace = resolveUserPath(rawWorkspace);
+  const workspace = workspaceResolvedDirToConfigValue(resolvedWorkspace);
 
   const next: OpenClawConfig = {
     ...cfg,
