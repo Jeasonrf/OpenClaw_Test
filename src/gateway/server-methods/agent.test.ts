@@ -577,6 +577,58 @@ describe("gateway agent handler", () => {
     );
   });
 
+  it("registers sessionless agent runs in the shared abort registry", async () => {
+    const runId = "run-sessionless-agent";
+    const deferred = createDeferred<{
+      payloads: Array<{ text: string }>;
+      meta: { durationMs: number };
+    }>();
+    mocks.agentCommand.mockImplementation(() => deferred.promise);
+    const context = makeContext();
+    const respond = vi.fn();
+
+    await invokeAgent(
+      {
+        message: "sessionless run",
+        idempotencyKey: runId,
+      },
+      {
+        reqId: runId,
+        respond,
+        context,
+      },
+    );
+
+    const active = context.chatAbortControllers.get(runId);
+    expect(active).toBeDefined();
+    expect(active).toMatchObject({
+      kind: "agent",
+      controller: expect.any(AbortController),
+      sessionKey: `__agent_run__:${runId}`,
+    });
+    expect(context.dedupe.get(`agent:${runId}`)?.payload).toEqual(
+      expect.objectContaining({
+        runId,
+        status: "accepted",
+      }),
+    );
+
+    deferred.resolve({
+      payloads: [{ text: "ok" }],
+      meta: { durationMs: 100 },
+    });
+
+    await waitForAssertion(() => {
+      expect(context.chatAbortControllers.has(runId)).toBe(false);
+      expect(context.dedupe.get(`agent:${runId}`)?.payload).toEqual(
+        expect.objectContaining({
+          runId,
+          status: "ok",
+        }),
+      );
+    });
+  });
+
   it("returns cached accepted for same runId retries while the first request is preparing", async () => {
     const runId = "run-preparing-retry";
     primeMainAgentRun();

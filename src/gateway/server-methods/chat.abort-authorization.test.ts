@@ -109,6 +109,36 @@ describe("chat.abort authorization", () => {
     expect(context.chatAbortControllers.has("run-agent")).toBe(true);
   });
 
+  it("ignores foreign agent runs during session-scoped chat abort authorization", async () => {
+    const context = createChatAbortContext({
+      chatAbortControllers: new Map([
+        [
+          "run-agent-foreign",
+          createActiveRun("main", {
+            kind: "agent",
+            owner: { connId: "conn-other", deviceId: "dev-other" },
+          }),
+        ],
+      ]),
+    });
+
+    const respond = await invokeChatAbortHandler({
+      handler: chatHandlers["chat.abort"],
+      context,
+      request: { sessionKey: "main" },
+      client: {
+        connId: "conn-1",
+        connect: { device: { id: "dev-1" }, scopes: ["operator.write"] },
+      },
+    });
+
+    const [ok, payload, error] = respond.mock.calls.at(-1) ?? [];
+    expect(ok).toBe(true);
+    expect(payload).toMatchObject({ aborted: false, runIds: [] });
+    expect(error).toBeUndefined();
+    expect(context.chatAbortControllers.has("run-agent-foreign")).toBe(true);
+  });
+
   it("treats agent-owned runIds as non-chat abort targets", async () => {
     const context = createChatAbortContext({
       chatAbortControllers: new Map([

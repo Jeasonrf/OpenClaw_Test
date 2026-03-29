@@ -224,6 +224,12 @@ function setOwnedAbortControllerEntry(params: {
   });
 }
 
+const INTERNAL_AGENT_RUN_SESSION_PREFIX = "__agent_run__:";
+
+function resolveTrackedAgentSessionKey(runId: string, sessionKey?: string): string {
+  return sessionKey ?? `${INTERNAL_AGENT_RUN_SESSION_PREFIX}${runId}`;
+}
+
 function dispatchAgentRunFromGateway(params: {
   ingressOpts: Parameters<typeof agentCommandFromIngress>[0];
   runId: string;
@@ -238,29 +244,24 @@ function dispatchAgentRunFromGateway(params: {
   onDispatchReady?: () => void;
 }): void {
   const controller = params.controller ?? new AbortController();
-  const registeredAbortController = Boolean(params.sessionKey);
+  const trackedSessionKey = resolveTrackedAgentSessionKey(params.runId, params.sessionKey);
   const clearAbortControllerIfOwned = () => {
-    if (!registeredAbortController) {
-      return;
-    }
     if (params.context.chatAbortControllers.get(params.runId)?.controller === controller) {
       params.context.chatAbortControllers.delete(params.runId);
     }
   };
-  if (registeredAbortController) {
-    setOwnedAbortControllerEntry({
-      controller,
-      runId: params.runId,
-      context: params.context,
-      sessionKey: params.sessionKey!,
-      sessionId: params.ingressOpts.sessionId,
-      timeout: params.ingressOpts.timeout,
-      lane: params.ingressOpts.lane,
-      ownerConnId: params.ownerConnId,
-      ownerDeviceId: params.ownerDeviceId,
-      cfg: params.cfg,
-    });
-  }
+  setOwnedAbortControllerEntry({
+    controller,
+    runId: params.runId,
+    context: params.context,
+    sessionKey: trackedSessionKey,
+    sessionId: params.ingressOpts.sessionId,
+    timeout: params.ingressOpts.timeout,
+    lane: params.ingressOpts.lane,
+    ownerConnId: params.ownerConnId,
+    ownerDeviceId: params.ownerDeviceId,
+    cfg: params.cfg,
+  });
   params.onDispatchReady?.();
   void agentCommandFromIngress(
     { ...params.ingressOpts, abortSignal: controller.signal },
@@ -509,7 +510,8 @@ export const agentHandlers: GatewayRequestHandlers = {
     const ownerConnId = typeof client?.connId === "string" ? client.connId : undefined;
     const ownerDeviceId =
       typeof client?.connect?.device?.id === "string" ? client.connect.device.id : undefined;
-    const claimedAbortController = requestedSessionKey ? new AbortController() : undefined;
+    const claimedAbortController = new AbortController();
+    let trackedSessionKey = resolveTrackedAgentSessionKey(runId, requestedSessionKey);
     const clearAcceptedDedupeIfOwned = () => {
       const current = context.dedupe.get(`agent:${idem}`);
       if (current?.payload === accepted) {
@@ -536,9 +538,6 @@ export const agentHandlers: GatewayRequestHandlers = {
       respond(false, undefined, error);
     };
     const clearClaimedAbortControllerIfOwned = () => {
-      if (!claimedAbortController) {
-        return;
-      }
       if (context.chatAbortControllers.get(runId)?.controller === claimedAbortController) {
         context.chatAbortControllers.delete(runId);
       }
@@ -560,33 +559,32 @@ export const agentHandlers: GatewayRequestHandlers = {
       return;
     }
 
-    if (claimedAbortController && requestedSessionKey) {
-      // This provisional entry is registered before reset/session-store work
-      // finishes, so it uses the current raw session key. dispatchAgentRunFromGateway
-      // re-registers the same controller with the final canonical session key
-      // once dispatch actually starts.
-      setOwnedAbortControllerEntry({
-        controller: claimedAbortController,
-        runId,
-        context,
-        sessionKey: requestedSessionKey,
-        sessionId: resolvedSessionId,
-        timeout: request.timeout?.toString(),
-        lane: request.lane,
-        ownerConnId,
-        ownerDeviceId,
-        cfg,
-      });
-      setGatewayDedupeEntry({
-        dedupe: context.dedupe,
-        key: `agent:${idem}`,
-        entry: {
-          ts: Date.now(),
-          ok: true,
-          payload: accepted,
-        },
-      });
-    }
+    // This provisional entry is registered before reset/session-store work
+    // finishes, so it uses the current raw session key when one exists. For
+    // sessionless agent runs we use an internal synthetic key so the shared
+    // abort registry still protects the runId namespace and makes the in-flight
+    // run discoverable to runtime.agent.abort().
+    setOwnedAbortControllerEntry({
+      controller: claimedAbortController,
+      runId,
+      context,
+      sessionKey: trackedSessionKey,
+      sessionId: resolvedSessionId,
+      timeout: request.timeout?.toString(),
+      lane: request.lane,
+      ownerConnId,
+      ownerDeviceId,
+      cfg,
+    });
+    setGatewayDedupeEntry({
+      dedupe: context.dedupe,
+      key: `agent:${idem}`,
+      entry: {
+        ts: Date.now(),
+        ok: true,
+        payload: accepted,
+      },
+    });
 
     try {
       const resetCommandMatch = message.match(RESET_COMMAND_RE);
@@ -702,6 +700,7 @@ export const agentHandlers: GatewayRequestHandlers = {
         resolvedSessionId = sessionId;
         const canonicalSessionKey = canonicalKey;
         resolvedSessionKey = canonicalSessionKey;
+        trackedSessionKey = canonicalSessionKey;
         const agentId = resolveAgentIdFromSessionKey(canonicalSessionKey);
         const mainSessionKey = resolveAgentMainSessionKey({ cfg, agentId });
         const linkRunToChat =
@@ -908,7 +907,7 @@ export const agentHandlers: GatewayRequestHandlers = {
         respond,
         context,
         controller: claimedAbortController,
-        sessionKey: resolvedSessionKey,
+        sessionKey: trackedSessionKey,
         ownerConnId,
         ownerDeviceId,
         cfg: cfgForAgent ?? cfg,

@@ -1014,6 +1014,9 @@ function resolveAuthorizedRunIdsForSession(params: {
   const authorizedRunIds: string[] = [];
   let matchedSessionRuns = 0;
   for (const [runId, active] of params.chatAbortControllers) {
+    if (active.kind !== "chat") {
+      continue;
+    }
     if (active.sessionKey !== params.sessionKey) {
       continue;
     }
