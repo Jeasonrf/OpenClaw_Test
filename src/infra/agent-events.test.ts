@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   clearAgentRunContext,
   emitAgentEvent,
+  getAgentRequestedStructuredOutputIntent,
   getAgentRunContext,
   onAgentEvent,
   registerAgentRunContext,
@@ -19,10 +20,31 @@ async function importAgentEventsModule(cacheBust: string): Promise<AgentEventsMo
 describe("agent-events sequencing", () => {
   test("stores and clears run context", async () => {
     resetAgentRunContextForTest();
-    registerAgentRunContext("run-1", { sessionKey: "main" });
+    registerAgentRunContext("run-1", { sessionKey: "main", requestedStructuredOutput: true });
     expect(getAgentRunContext("run-1")?.sessionKey).toBe("main");
     clearAgentRunContext("run-1");
     expect(getAgentRunContext("run-1")).toBeUndefined();
+    expect(getAgentRequestedStructuredOutputIntent("run-1")).toBe(true);
+  });
+
+  test("retains only true structured-output intent across cleanup", async () => {
+    resetAgentRunContextForTest();
+    registerAgentRunContext("run-false", {
+      sessionKey: "main",
+      requestedStructuredOutput: false,
+    });
+    clearAgentRunContext("run-false");
+    expect(getAgentRequestedStructuredOutputIntent("run-false")).toBeUndefined();
+
+    registerAgentRunContext("run-toggle", {
+      sessionKey: "main",
+      requestedStructuredOutput: true,
+    });
+    registerAgentRunContext("run-toggle", {
+      requestedStructuredOutput: false,
+    });
+    clearAgentRunContext("run-toggle");
+    expect(getAgentRequestedStructuredOutputIntent("run-toggle")).toBeUndefined();
   });
 
   test("maintains monotonic seq per runId", async () => {
