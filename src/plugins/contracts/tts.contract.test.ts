@@ -600,6 +600,15 @@ describe("tts", () => {
       expect(result.hasDirective).toBe(false);
       expect(result.cleanedText).toBe(input);
     });
+
+    it("ignores TTS directives inside CommonMark-indented fenced code blocks", () => {
+      const policy = resolveModelOverridePolicy({ enabled: true, allowProvider: true });
+      const input = "1. item\n   ```\n   [[tts:voice=Audrey]]\n   ```\nafter";
+      const result = parseTtsDirectives(input, policy);
+
+      expect(result.hasDirective).toBe(false);
+      expect(result.cleanedText).toBe(input);
+    });
   });
 
   describe("summarizeText", () => {
