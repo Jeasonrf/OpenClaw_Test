@@ -15533,6 +15533,11 @@ export const GENERATED_BASE_CONFIG_SCHEMA = {
       help: 'Direct message access control ("pairing" recommended). "open" requires channels.bluebubbles.allowFrom=["*"].',
       tags: ["access", "network", "channels"],
     },
+    "channels.bluebubbles.allowPrivateNetwork": {
+      label: "BlueBubbles Allow Private Network",
+      help: "Allows BlueBubbles requests to target localhost/LAN/private-network server URLs. Enable this when the BlueBubbles server runs on the same machine, behind a trusted reverse proxy, or on a local/private subnet.",
+      tags: ["access", "network", "channels"],
+    },
     "channels.msteams.configWrites": {
       label: "MS Teams Config Writes",
       help: "Allow Microsoft Teams to write config in response to channel events/commands (default: true).",
