@@ -618,6 +618,15 @@ describe("tts", () => {
       expect(result.hasDirective).toBe(false);
       expect(result.cleanedText).toBe(input);
     });
+
+    it("ignores TTS directives in fenced blocks with trailing whitespace on closing fence", () => {
+      const policy = resolveModelOverridePolicy({ enabled: true, allowProvider: true });
+      const input = "```\n[[tts:voice=Audrey]]\n```   \nafter";
+      const result = parseTtsDirectives(input, policy);
+
+      expect(result.hasDirective).toBe(false);
+      expect(result.cleanedText).toBe(input);
+    });
   });
 
   describe("summarizeText", () => {
