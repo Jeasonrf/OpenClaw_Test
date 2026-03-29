@@ -36,6 +36,7 @@ import { applyModelOverrideToSessionEntry } from "../sessions/model-overrides.js
 import { resolveSendPolicy } from "../sessions/send-policy.js";
 import { sanitizeForLog } from "../terminal/ansi.js";
 import { resolveMessageChannel } from "../utils/message-channel.js";
+import { buildAcpDelegationPrompt } from "./acp-delegation-prompt.js";
 import {
   listAgentIds,
   resolveAgentDir,
@@ -159,7 +160,7 @@ async function prepareAgentCommandExecution(
   if (!message.trim()) {
     throw new Error("Message (--message) is required");
   }
-  const body = prependInternalEventContext(message, opts.internalEvents);
+  const userBody = prependInternalEventContext(message, opts.internalEvents);
   if (!opts.to && !opts.sessionId && !opts.sessionKey && !opts.agentId) {
     throw new Error("Pass --to <E.164>, --session-id, or --agent to choose a session");
   }
@@ -299,7 +300,7 @@ async function prepareAgentCommandExecution(
     : null;
 
   return {
-    body,
+    userBody,
     cfg,
     normalizedSpawned,
     agentCfg,
@@ -332,7 +333,7 @@ async function agentCommandInternal(
 ) {
   const prepared = await prepareAgentCommandExecution(opts, runtime);
   const {
-    body,
+    userBody,
     cfg,
     normalizedSpawned,
     agentCfg,
@@ -397,10 +398,43 @@ async function agentCommandInternal(
           throw agentPolicyError;
         }
 
+        const needsSkillsSnapshot = isNewSession || !sessionEntry?.skillsSnapshot;
+        const { prompt: acpPromptBody, skillsSnapshot } = await buildAcpDelegationPrompt({
+          cfg,
+          sessionId,
+          sessionKey,
+          sessionEntry,
+          agentId: sessionAgentId,
+          delegateAgent: acpAgent,
+          workspaceDir,
+          userBody,
+          memoryQuery: opts.message ?? "",
+          extraSystemPrompt: opts.extraSystemPrompt,
+        });
+        if (skillsSnapshot && sessionStore && storePath && needsSkillsSnapshot) {
+          const current = sessionEntry ?? {
+            sessionId,
+            updatedAt: Date.now(),
+          };
+          const next: SessionEntry = {
+            ...current,
+            sessionId,
+            updatedAt: Date.now(),
+            skillsSnapshot,
+          };
+          await persistSessionEntry({
+            sessionStore,
+            sessionKey,
+            storePath,
+            entry: next,
+          });
+          sessionEntry = next;
+        }
+
         await acpManager.runTurn({
           cfg,
           sessionKey,
-          text: body,
+          text: acpPromptBody,
           mode: "prompt",
           requestId: runId,
           signal: opts.abortSignal,
@@ -448,7 +482,7 @@ async function agentCommandInternal(
       const finalText = visibleTextAccumulator.finalize();
       try {
         sessionEntry = await persistAcpTurnTranscript({
-          body,
+          body: userBody,
           finalText: finalTextRaw,
           sessionId,
           sessionKey,
@@ -769,7 +803,7 @@ async function agentCommandInternal(
             sessionAgentId,
             sessionFile,
             workspaceDir,
-            body,
+            body: userBody,
             isFallbackRetry,
             resolvedThinkLevel,
             timeoutMs,
