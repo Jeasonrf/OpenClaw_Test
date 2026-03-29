@@ -121,7 +121,9 @@ export function abortTrackedRunById(
   ops.chatDeltaSentAt.delete(runId);
   ops.chatDeltaLastBroadcastLen.delete(runId);
   const removed = ops.removeChatRun(runId, runId, sessionKey);
-  broadcastChatAborted(ops, { runId, sessionKey, stopReason, partialText });
+  if (active.kind === "chat") {
+    broadcastChatAborted(ops, { runId, sessionKey, stopReason, partialText });
+  }
   ops.agentRunSeq.delete(runId);
   if (removed?.clientRunId) {
     ops.agentRunSeq.delete(removed.clientRunId);

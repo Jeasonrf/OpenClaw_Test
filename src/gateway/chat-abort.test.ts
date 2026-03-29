@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  abortTrackedRunById,
   abortChatRunById,
   isChatStopCommandText,
   type ChatAbortOps,
@@ -168,5 +169,26 @@ describe("abortChatRunById", () => {
     expect(ops.broadcast).not.toHaveBeenCalled();
     expect(ops.nodeSendToSession).not.toHaveBeenCalled();
     expect(ops.removeChatRun).not.toHaveBeenCalled();
+  });
+
+  it("does not emit chat aborted payloads for agent-owned tracked aborts", () => {
+    const runId = "run-agent-2";
+    const sessionKey = "main";
+    const entry = createAgentEntry(sessionKey);
+    const ops = createOps({ runId, entry, buffer: "agent output" });
+
+    const result = abortTrackedRunById(ops, {
+      runId,
+      sessionKey,
+      stopReason: "plugin",
+      expectedKind: "agent",
+    });
+
+    expect(result).toEqual({ aborted: true });
+    expect(entry.controller.signal.aborted).toBe(true);
+    expect(ops.chatAbortControllers.has(runId)).toBe(false);
+    expect(ops.chatAbortedRuns.has(runId)).toBe(false);
+    expect(ops.broadcast).not.toHaveBeenCalled();
+    expect(ops.nodeSendToSession).not.toHaveBeenCalled();
   });
 });
