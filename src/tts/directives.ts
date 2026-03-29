@@ -43,14 +43,17 @@ function resolveDirectiveProviderConfig(
  * interpreted as active directives.
  */
 function maskCodeBlocks(text: string): { masked: string; restore: (s: string) => string } {
+  const nonce = Math.random().toString(36).slice(2, 10);
   const placeholders: string[] = [];
-  const masked = text.replace(/```[\s\S]*?```|``[\s\S]+?``|`[^`]+`/g, (match) => {
+  const codePattern = /(`{3,})[\s\S]*?\1|(~{3,})[\s\S]*?\2|``[\s\S]+?``|`[^`]+`/g;
+  const masked = text.replace(codePattern, (match) => {
     const idx = placeholders.length;
     placeholders.push(match);
-    return `\uFDD0CODE${idx}\uFDD0`;
+    return `\uFDD0${nonce}${idx}\uFDD0`;
   });
+  const tag = new RegExp(`\uFDD0${nonce}(\\d+)\uFDD0`, "g");
   const restore = (s: string): string =>
-    s.replace(/\uFDD0CODE(\d+)\uFDD0/g, (m, idx: string) => placeholders[Number(idx)] ?? m);
+    s.replace(tag, (m, idx: string) => placeholders[Number(idx)] ?? m);
   return { masked, restore };
 }
 

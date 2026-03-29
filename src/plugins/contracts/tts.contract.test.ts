@@ -573,6 +573,24 @@ describe("tts", () => {
       expect(result.cleanedText).toContain("`some code`");
       expect(result.cleanedText).not.toContain("[[tts:");
     });
+
+    it("ignores TTS directives inside 4-backtick fenced code blocks", () => {
+      const policy = resolveModelOverridePolicy({ enabled: true, allowProvider: true });
+      const input = "````\ninside ``` nested\n[[tts:provider=elevenlabs]]\n````\nafter";
+      const result = parseTtsDirectives(input, policy);
+
+      expect(result.hasDirective).toBe(false);
+      expect(result.cleanedText).toBe(input);
+    });
+
+    it("ignores TTS directives inside tilde-fenced code blocks", () => {
+      const policy = resolveModelOverridePolicy({ enabled: true, allowProvider: true });
+      const input = "~~~\n[[tts:provider=elevenlabs]]\n~~~\nafter";
+      const result = parseTtsDirectives(input, policy);
+
+      expect(result.hasDirective).toBe(false);
+      expect(result.cleanedText).toBe(input);
+    });
   });
 
   describe("summarizeText", () => {
