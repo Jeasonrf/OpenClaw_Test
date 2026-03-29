@@ -512,6 +512,42 @@ describe("tts", () => {
       expect(result.ttsText).not.toContain("\uFDD0");
     });
 
+    it("preserves inline and fenced code inside tts:text blocks in ttsText", () => {
+      const policy = resolveModelOverridePolicy({
+        enabled: true,
+        allowText: true,
+      });
+      const input =
+        "[[tts:text]]" +
+        "Here is some `inline code` and a fenced block:\n" +
+        "```ts\n" +
+        "const x = 1;\n" +
+        "console.log(x);\n" +
+        "```\n" +
+        "[[/tts:text]]";
+      const result = parseTtsDirectives(input, policy);
+
+      expect(result.hasDirective).toBe(true);
+      const expectedTtsText =
+        "Here is some `inline code` and a fenced block:\n" +
+        "```ts\n" +
+        "const x = 1;\n" +
+        "console.log(x);\n" +
+        "```";
+      expect(result.ttsText).toBe(expectedTtsText);
+      expect(result.ttsText).not.toContain("\uFDD0");
+    });
+
+    it("ignores TTS directives inside double-backtick code spans", () => {
+      const policy = resolveModelOverridePolicy({ enabled: true, allowProvider: true });
+      const input = "Use ``[[tts:voice=Audrey]]`` to change the voice.";
+      const result = parseTtsDirectives(input, policy);
+
+      expect(result.hasDirective).toBe(false);
+      expect(result.cleanedText).toBe(input);
+      expect(result.overrides.provider).toBeUndefined();
+    });
+
     it("processes directives outside code but preserves code blocks", () => {
       const policy = resolveModelOverridePolicy({ enabled: true, allowProvider: true });
       const input = "Say hello [[tts:provider=elevenlabs]] with `some code` here.";
