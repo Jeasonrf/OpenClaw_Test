@@ -24,6 +24,7 @@ type DiscordClaimChannelEntry = {
 type DiscordClaimBotEntry = {
   updatedAt: number;
   channels: Record<string, DiscordClaimChannelEntry>;
+  guilds: Record<string, DiscordClaimChannelEntry>;
 };
 
 type DiscordClaimInstanceEntry = {
@@ -120,12 +121,18 @@ function pruneClaimsFile(data: DiscordClaimsFile, now: number): DiscordClaimsFil
     const bots: Record<string, DiscordClaimBotEntry> = {};
     for (const [botId, botEntry] of Object.entries(instanceEntry?.bots ?? {})) {
       const channels = pruneClaimChannels(botEntry?.channels, now);
-      if (Object.keys(channels).length === 0 && now - Number(botEntry?.updatedAt ?? 0) > DISCORD_CLAIMS_TTL_MS) {
+      const guilds = pruneClaimChannels(botEntry?.guilds, now);
+      if (
+        Object.keys(channels).length === 0 &&
+        Object.keys(guilds).length === 0 &&
+        now - Number(botEntry?.updatedAt ?? 0) > DISCORD_CLAIMS_TTL_MS
+      ) {
         continue;
       }
       bots[botId] = {
         updatedAt: Number(botEntry?.updatedAt ?? now),
         channels,
+        guilds,
       };
     }
     if (Object.keys(bots).length === 0 && now - Number(instanceEntry?.updatedAt ?? 0) > DISCORD_CLAIMS_TTL_MS) {
@@ -160,23 +167,33 @@ async function saveDiscordClaimsFileAtomic(data: DiscordClaimsFile): Promise<voi
   await rename(tmpPath, DISCORD_CLAIMS_PATH);
 }
 
-function buildClaimChannels(
+function buildClaimEntries(
   guildEntries?: Record<string, MinimalGuildEntry> | MinimalGuildEntry[],
   now = Date.now(),
-): Record<string, DiscordClaimChannelEntry> {
+): {
+  channels: Record<string, DiscordClaimChannelEntry>;
+  guilds: Record<string, DiscordClaimChannelEntry>;
+} {
   const channels: Record<string, DiscordClaimChannelEntry> = {};
+  const guilds: Record<string, DiscordClaimChannelEntry> = {};
   for (const [guildKey, guild] of Object.entries(normalizeGuildEntries(guildEntries))) {
     const guildId = String(guild?.id ?? guild?.guildId ?? guildKey ?? "").trim();
+    if (/^\d+$/.test(guildId)) {
+      guilds[guildId] = {
+        updatedAt: now,
+        source: `guild:${guildId}`,
+      };
+    }
     for (const channelId of Object.keys(guild?.channels ?? {})) {
       const key = String(channelId).trim();
       if (!/^\d+$/.test(key)) continue;
       channels[key] = {
         updatedAt: now,
-        source: guildId ? `guild:${guildId}` : "guild:unknown",
+        source: `guild:${guildId}`,
       };
     }
   }
-  return channels;
+  return { channels, guilds };
 }
 
 export async function refreshDiscordClaims(params: {
@@ -191,12 +208,13 @@ export async function refreshDiscordClaims(params: {
   const botId = String(params.botId).trim();
   const now = Date.now();
   const data = pruneClaimsFile(await loadDiscordClaimsFile(), now);
-  const channels = buildClaimChannels(params.guildEntries, now);
+  const { channels, guilds } = buildClaimEntries(params.guildEntries, now);
   data.instances[instanceKey] = data.instances[instanceKey] ?? { updatedAt: now, bots: {} };
   data.instances[instanceKey].updatedAt = now;
   data.instances[instanceKey].bots[botId] = {
     updatedAt: now,
     channels,
+    guilds,
   };
   await saveDiscordClaimsFileAtomic(data);
   return { instanceKey, botId, channelCount: Object.keys(channels).length };
@@ -208,6 +226,7 @@ export async function resolveDiscordClaimOwnership(params: {
   accountId?: string;
   configPath?: string;
   botId?: string;
+  guildId?: string;
   channelId?: string;
   parentId?: string;
 }): Promise<DiscordClaimOwnership> {
@@ -215,22 +234,24 @@ export async function resolveDiscordClaimOwnership(params: {
   const lookupIds = [params.channelId, params.parentId]
     .map((value) => String(value ?? "").trim())
     .filter(Boolean);
-  if (lookupIds.length === 0) {
+  if (lookupIds.length === 0 && !String(params.guildId ?? "").trim()) {
     return { status: "no-entry", instanceKey, botId: params.botId };
   }
   const data = pruneClaimsFile(await loadDiscordClaimsFile(), Date.now());
   const requestedBotId = String(params.botId ?? "").trim();
+  const requestedGuildId = String(params.guildId ?? "").trim();
   const collectBotKeys = (bots: Record<string, DiscordClaimBotEntry>) =>
     requestedBotId ? [requestedBotId] : Object.keys(bots);
   const instanceEntry = data.instances[instanceKey];
   if (instanceEntry) {
-    let sawChannels = false;
+    let sawClaims = false;
     for (const botKey of collectBotKeys(instanceEntry.bots)) {
       const botEntry = instanceEntry.bots[botKey];
       if (!botEntry) continue;
       const channels = pruneClaimChannels(botEntry.channels, Date.now());
-      if (Object.keys(channels).length === 0) continue;
-      sawChannels = true;
+      const guilds = pruneClaimChannels(botEntry.guilds, Date.now());
+      if (Object.keys(channels).length === 0 && Object.keys(guilds).length === 0) continue;
+      sawClaims = true;
       for (const lookupId of lookupIds) {
         if (channels[lookupId]) {
           return {
@@ -241,8 +262,16 @@ export async function resolveDiscordClaimOwnership(params: {
           };
         }
       }
+      if (requestedGuildId && guilds[requestedGuildId]) {
+        return {
+          status: "owned",
+          instanceKey,
+          botId: botKey,
+          matchedChannelId: requestedGuildId,
+        };
+      }
     }
-    if (sawChannels) {
+    if (sawClaims) {
       return {
         status: "not-owned",
         instanceKey,
@@ -256,6 +285,7 @@ export async function resolveDiscordClaimOwnership(params: {
       const botEntry = otherInstanceEntry.bots[botKey];
       if (!botEntry) continue;
       const channels = pruneClaimChannels(botEntry.channels, Date.now());
+      const guilds = pruneClaimChannels(botEntry.guilds, Date.now());
       for (const lookupId of lookupIds) {
         if (channels[lookupId]) {
           return {
@@ -266,6 +296,15 @@ export async function resolveDiscordClaimOwnership(params: {
             matchedChannelId: lookupId,
           };
         }
+      }
+      if (requestedGuildId && guilds[requestedGuildId]) {
+        return {
+          status: "claimed-by-other",
+          instanceKey,
+          ownerInstanceKey: otherInstanceKey,
+          botId: botKey,
+          matchedChannelId: requestedGuildId,
+        };
       }
     }
   }

@@ -148,4 +148,51 @@ describe("discord instance claims", () => {
       instanceKey: "openclaw-rescue",
     });
   });
+
+  it("treats guild-wide claims as owned even when channels are not enumerated", async () => {
+    const claims = await import("./monitor/instance-claims.js");
+    const botId = "1483062961550393496";
+    const guildId = "1483039227997585439";
+
+    await claims.refreshDiscordClaims({
+      accountId: "default",
+      configPath: "/Users/test/.openclaw/openclaw.json",
+      botId,
+      guildEntries: {
+        [guildId]: {
+          id: guildId,
+          channels: {},
+        },
+      },
+    });
+
+    await expect(
+      claims.resolveDiscordClaimOwnership({
+        accountId: "default",
+        configPath: "/Users/test/.openclaw/openclaw.json",
+        botId,
+        guildId,
+        channelId: "1483321827781644319",
+      }),
+    ).resolves.toMatchObject({
+      status: "owned",
+      instanceKey: "openclaw-main",
+      matchedChannelId: guildId,
+    });
+
+    await expect(
+      claims.resolveDiscordClaimOwnership({
+        accountId: "default",
+        configPath: "/Users/test/.openclaw-rescue/openclaw.json",
+        botId,
+        guildId,
+        channelId: "1483321827781644319",
+      }),
+    ).resolves.toMatchObject({
+      status: "claimed-by-other",
+      instanceKey: "openclaw-rescue",
+      ownerInstanceKey: "openclaw-main",
+      matchedChannelId: guildId,
+    });
+  });
 });

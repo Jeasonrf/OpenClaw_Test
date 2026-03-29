@@ -313,6 +313,7 @@ export async function preflightDiscordMessage(
         cfg: params.cfg,
         accountId: params.accountId,
         botId: params.botUserId,
+        guildId: params.data.guild_id ?? undefined,
         channelId: message.channelId,
         parentId: threadParentId ?? undefined,
       })

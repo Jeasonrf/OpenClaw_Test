@@ -580,6 +580,7 @@ async function dispatchDiscordCommandInteraction(params: {
         cfg,
         accountId,
         botId: interaction.applicationId ?? interaction.client?.application?.id,
+        guildId: interaction.guild?.id,
         channelId: rawChannelId,
         parentId: threadParentId,
       })
