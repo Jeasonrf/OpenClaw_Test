@@ -45,39 +45,82 @@ function resolveHomeRelativePath(input: string, homeDir: string): string {
   return path.resolve(trimmed);
 }
 
+function applyProfileEnvEntries(entries: Iterable<string>): number {
+  let applied = 0;
+  for (const entry of entries) {
+    if (!entry) {
+      continue;
+    }
+    const idx = entry.indexOf("=");
+    if (idx <= 0) {
+      continue;
+    }
+    const key = entry.slice(0, idx);
+    if (!key || (process.env[key] ?? "") !== "") {
+      continue;
+    }
+    process.env[key] = entry.slice(idx + 1);
+    applied += 1;
+  }
+  return applied;
+}
+
+function stripProfileValueQuotes(value: string): string {
+  const trimmed = value.trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1);
+  }
+  return trimmed;
+}
+
+function parseProfileEnvFallback(profilePath: string): number {
+  const profile = fs.readFileSync(profilePath, "utf8");
+  const entries: string[] = [];
+  for (const line of profile.split(/\r?\n/u)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) {
+      continue;
+    }
+    const assignment = trimmed.startsWith("export ")
+      ? trimmed.slice("export ".length).trim()
+      : trimmed;
+    const match = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/u.exec(assignment);
+    if (!match) {
+      continue;
+    }
+    const [, key, rawValue] = match;
+    entries.push(`${key}=${stripProfileValueQuotes(rawValue)}`);
+  }
+  return applyProfileEnvEntries(entries);
+}
+
 function loadProfileEnv(homeDir = os.homedir()): void {
   const profilePath = path.join(homeDir, ".profile");
   if (!fs.existsSync(profilePath)) {
     return;
   }
+
+  let applied = 0;
   try {
-    const output = execFileSync(
-      "/bin/bash",
-      ["-lc", `set -a; source "${profilePath}" >/dev/null 2>&1; env -0`],
-      { encoding: "utf8" },
-    );
-    const entries = output.split("\0");
-    let applied = 0;
-    for (const entry of entries) {
-      if (!entry) {
-        continue;
-      }
-      const idx = entry.indexOf("=");
-      if (idx <= 0) {
-        continue;
-      }
-      const key = entry.slice(0, idx);
-      if (!key || (process.env[key] ?? "") !== "") {
-        continue;
-      }
-      process.env[key] = entry.slice(idx + 1);
-      applied += 1;
-    }
-    if (applied > 0 && !isTruthyEnvValue(process.env.OPENCLAW_LIVE_TEST_QUIET)) {
-      console.log(`[live] loaded ${applied} env vars from ~/.profile`);
+    if (fs.existsSync("/bin/bash")) {
+      const output = execFileSync(
+        "/bin/bash",
+        ["-lc", `set -a; source "${profilePath}" >/dev/null 2>&1; env -0`],
+        { encoding: "utf8" },
+      );
+      applied = applyProfileEnvEntries(output.split("\0"));
+    } else {
+      applied = parseProfileEnvFallback(profilePath);
     }
   } catch {
-    // ignore profile load failures
+    applied = parseProfileEnvFallback(profilePath);
+  }
+
+  if (applied > 0 && !isTruthyEnvValue(process.env.OPENCLAW_LIVE_TEST_QUIET)) {
+    console.log(`[live] loaded ${applied} env vars from ~/.profile`);
   }
 }
 
