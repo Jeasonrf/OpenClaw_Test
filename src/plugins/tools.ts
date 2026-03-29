@@ -3,8 +3,13 @@ import type { AnyAgentTool } from "../agents/tools/common.js";
 import { applyPluginAutoEnable } from "../config/plugin-auto-enable.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
 import { applyTestPluginDefaults, normalizePluginsConfig } from "./config-state.js";
-import { resolveRuntimePluginRegistry } from "./loader.js";
+import { resolveRuntimePluginRegistry, type PluginLoadOptions } from "./loader.js";
 import { createPluginLoaderLogger } from "./logger.js";
+import {
+  getActivePluginRegistry,
+  getActivePluginRegistryKey,
+  getActivePluginRuntimeSubagentMode,
+} from "./runtime.js";
 import type { OpenClawPluginToolContext } from "./types.js";
 
 const log = createSubsystemLogger("plugins");
@@ -50,6 +55,20 @@ function isOptionalToolAllowed(params: {
   return params.allowlist.has("group:plugins");
 }
 
+function resolvePluginToolRegistry(params: {
+  loadOptions: PluginLoadOptions;
+  allowGatewaySubagentBinding?: boolean;
+}) {
+  if (
+    params.allowGatewaySubagentBinding &&
+    getActivePluginRegistryKey() &&
+    getActivePluginRuntimeSubagentMode() === "gateway-bindable"
+  ) {
+    return getActivePluginRegistry() ?? resolveRuntimePluginRegistry(params.loadOptions);
+  }
+  return resolveRuntimePluginRegistry(params.loadOptions);
+}
+
 export function resolvePluginTools(params: {
   context: OpenClawPluginToolContext;
   existingToolNames?: Set<string>;
@@ -81,7 +100,10 @@ export function resolvePluginTools(params: {
   } else if (params.allowGatewaySubagentBinding === undefined) {
     loadOptions.inheritSharedRuntimeOptions = true;
   }
-  const registry = resolveRuntimePluginRegistry(loadOptions);
+  const registry = resolvePluginToolRegistry({
+    loadOptions,
+    allowGatewaySubagentBinding: params.allowGatewaySubagentBinding,
+  });
   if (!registry) {
     return [];
   }
