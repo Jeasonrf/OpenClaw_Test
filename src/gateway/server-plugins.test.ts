@@ -755,6 +755,7 @@ describe("loadGatewayPlugins", () => {
 
     const controller = new AbortController();
     const abortControllers = new Map();
+    const chatAbortedRuns = new Map<string, number>();
     abortControllers.set("run-42", {
       kind: "agent",
       controller,
@@ -768,7 +769,7 @@ describe("loadGatewayPlugins", () => {
       chatRunBuffers: new Map(),
       chatDeltaSentAt: new Map(),
       chatDeltaLastBroadcastLen: new Map(),
-      chatAbortedRuns: new Map(),
+      chatAbortedRuns,
       agentRunSeq: new Map(),
       removeChatRun: () => undefined,
       broadcast: () => {},
@@ -781,6 +782,7 @@ describe("loadGatewayPlugins", () => {
     expect(result).toEqual({ aborted: true });
     expect(controller.signal.aborted).toBe(true);
     expect(abortControllers.has("run-42")).toBe(false);
+    expect(chatAbortedRuns.has("run-42")).toBe(false);
   });
 
   test("runtime.agent.abort rejects agent-owned run ids from another connection", async () => {

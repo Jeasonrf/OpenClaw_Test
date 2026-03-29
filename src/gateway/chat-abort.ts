@@ -112,7 +112,9 @@ export function abortTrackedRunById(
 
   const bufferedText = ops.chatRunBuffers.get(runId);
   const partialText = bufferedText && bufferedText.trim() ? bufferedText : undefined;
-  ops.chatAbortedRuns.set(runId, Date.now());
+  if (active.kind === "chat") {
+    ops.chatAbortedRuns.set(runId, Date.now());
+  }
   active.controller.abort();
   ops.chatAbortControllers.delete(runId);
   ops.chatRunBuffers.delete(runId);
