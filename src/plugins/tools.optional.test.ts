@@ -22,6 +22,7 @@ vi.mock("../config/plugin-auto-enable.js", () => ({
 let resolvePluginTools: typeof import("./tools.js").resolvePluginTools;
 let resetPluginRuntimeStateForTest: typeof import("./runtime.js").resetPluginRuntimeStateForTest;
 let setActivePluginRegistry: typeof import("./runtime.js").setActivePluginRegistry;
+let clearSharedPluginRuntimeOptions: typeof import("./runtime/shared-runtime-options.js").clearSharedPluginRuntimeOptions;
 
 function makeTool(name: string) {
   return {
@@ -208,10 +209,13 @@ describe("resolvePluginTools optional tools", () => {
       changes: [],
     }));
     ({ resetPluginRuntimeStateForTest, setActivePluginRegistry } = await import("./runtime.js"));
+    ({ clearSharedPluginRuntimeOptions } = await import("./runtime/shared-runtime-options.js"));
     resetPluginRuntimeStateForTest();
+    clearSharedPluginRuntimeOptions();
     ({ resolvePluginTools } = await import("./tools.js"));
     ({ resetPluginRuntimeStateForTest, setActivePluginRegistry } = await import("./runtime.js"));
     resetPluginRuntimeStateForTest();
+    clearSharedPluginRuntimeOptions();
   });
 
   it("skips optional tools without explicit allowlist", () => {

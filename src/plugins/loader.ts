@@ -311,7 +311,7 @@ function resolvePluginLoadCacheContext(options: PluginLoadOptions = {}) {
     includeSetupOnlyChannelPlugins,
     preferSetupRuntimeForChannelPlugins,
     shouldActivate: options.activate !== false,
-    runtimeSubagentMode: resolveRuntimeSubagentMode(options.runtimeOptions),
+    runtimeSubagentMode: resolveRuntimeSubagentMode(effectiveRuntimeOptions),
     cacheKey,
     effectiveRuntimeOptions,
   };
