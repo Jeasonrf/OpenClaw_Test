@@ -364,6 +364,30 @@ Volcano Engine（火山引擎）为中国用户提供对 Doubao 和其他模型�
 }
 ```
 
+如需启用方舟 Responses 的 session cache，可通过 `cache` 参数配置。系统会自动管理 `caching`、`thinking` 和 `previous_response_id` 等字段：
+
+```json5
+{
+  agents: {
+    defaults: {
+      models: {
+        "volcengine/doubao-seed-2-0-lite-260215": {
+          params: {
+            cache: {
+              enable: true,
+              ttlSec: 7200, // 缓存 TTL 秒数（默认 3600）
+              thinking: false, // 启用 thinking（默认 true）
+            },
+          },
+        },
+      },
+    },
+  },
+}
+```
+
+`cache.enable` 必须为 `true` 才会启用缓存。其他字段可选，默认值：`ttlSec: 3600`、`thinking: true`。
+
 可用模型：
 
 - `volcengine/doubao-seed-1-8-251228`（Doubao Seed 1.8）
