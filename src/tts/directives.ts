@@ -44,7 +44,7 @@ function resolveDirectiveProviderConfig(
  */
 function maskCodeBlocks(text: string): { masked: string; restore: (s: string) => string } {
   const placeholders: string[] = [];
-  const masked = text.replace(/```[\s\S]*?```|``[^`]+``|`[^`]+`/g, (match) => {
+  const masked = text.replace(/```[\s\S]*?```|``[\s\S]+?``|`[^`]+`/g, (match) => {
     const idx = placeholders.length;
     placeholders.push(match);
     return `\uFDD0CODE${idx}\uFDD0`;

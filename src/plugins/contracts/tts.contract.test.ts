@@ -548,6 +548,21 @@ describe("tts", () => {
       expect(result.overrides.provider).toBeUndefined();
     });
 
+    it("ignores TTS directives inside multi-backtick code spans containing backticks", () => {
+      const policy = resolveModelOverridePolicy({
+        enabled: true,
+        allowProvider: true,
+        allowText: true,
+      });
+      const input = "Example `` `code` [[tts:provider=elevenlabs]] `` done.";
+      const result = parseTtsDirectives(input, policy);
+
+      expect(result.hasDirective).toBe(false);
+      expect(result.cleanedText).toBe(input);
+      expect(result.overrides.provider).toBeUndefined();
+      expect(result.ttsText).toBeUndefined();
+    });
+
     it("processes directives outside code but preserves code blocks", () => {
       const policy = resolveModelOverridePolicy({ enabled: true, allowProvider: true });
       const input = "Say hello [[tts:provider=elevenlabs]] with `some code` here.";
