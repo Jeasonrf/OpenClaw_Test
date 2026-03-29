@@ -178,13 +178,19 @@ function buildClaimEntries(
   const guilds: Record<string, DiscordClaimChannelEntry> = {};
   for (const [guildKey, guild] of Object.entries(normalizeGuildEntries(guildEntries))) {
     const guildId = String(guild?.id ?? guild?.guildId ?? guildKey ?? "").trim();
-    if (/^\d+$/.test(guildId)) {
+    const channelEntries = guild?.channels ?? {};
+    const channelKeys = Object.keys(channelEntries);
+    const wildcardEntry = channelEntries["*"] as { allow?: boolean } | undefined;
+    const claimsEntireGuild =
+      channelKeys.length === 0 ||
+      (channelKeys.length === 1 && channelKeys[0] === "*" && wildcardEntry?.allow !== false);
+    if (/^\d+$/.test(guildId) && claimsEntireGuild) {
       guilds[guildId] = {
         updatedAt: now,
         source: `guild:${guildId}`,
       };
     }
-    for (const channelId of Object.keys(guild?.channels ?? {})) {
+    for (const channelId of channelKeys) {
       const key = String(channelId).trim();
       if (!/^\d+$/.test(key)) continue;
       channels[key] = {
