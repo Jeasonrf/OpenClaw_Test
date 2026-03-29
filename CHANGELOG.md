@@ -28,6 +28,7 @@ Docs: https://docs.openclaw.ai
 - TUI/chat: keep optimistic outbound user messages visible during active runs by deferring local-run binding until the first gateway chat event reveals the real run id, preventing premature history reloads from wiping pending local sends. (#54722) Thanks @seanturner001.
 - TUI/model picker: keep searchable `/model` and `/models` input mode from hijacking `j`/`k` as navigation keys, and harden width bounds under `m`-filtered model lists so search no longer crashes on long rows. (#30156) Thanks @briannicholls.
 - Agents/Kimi: preserve already-valid Anthropic-compatible tool call argument objects while still clearing cached repairs when later trailing junk exceeds the repair allowance. (#54491) Thanks @yuanaichi.
+- Tools/web_search (Kimi): when `tools.web.search.kimi.baseUrl` is unset, reuse a native Moonshot chat `baseUrl` from `models.providers.moonshot` (`.ai` / `.cn`) so China console keys authenticate the same way as chat completions instead of defaulting to `api.moonshot.ai` and returning HTTP 401. (#44851)
 
 ## 2026.3.28
 
