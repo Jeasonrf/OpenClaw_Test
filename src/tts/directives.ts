@@ -50,9 +50,9 @@ function maskCodeBlocks(text: string): { masked: string; restore: (s: string) =>
 
   const nonce = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
   const placeholders: string[] = [];
-  // Match fenced blocks (3+ backticks/tildes, CommonMark 0-3 spaces indent + trailing spaces) then inline spans
+  // Match fenced blocks (line-anchored, CommonMark 0-3 spaces indent + trailing spaces) then inline spans
   const codePattern =
-    / {0,3}(`{3,})[^\n]*\r?\n[\s\S]*?\r?\n {0,3}\1[ \t]*| {0,3}(~{3,})[^\n]*\r?\n[\s\S]*?\r?\n {0,3}\2[ \t]*|(`+)[^\n]*?\3/gm;
+    /^ {0,3}(`{3,})[^\n]*\r?\n[\s\S]*?\r?\n {0,3}\1[ \t]*|^ {0,3}(~{3,})[^\n]*\r?\n[\s\S]*?\r?\n {0,3}\2[ \t]*|(`+)[^\n]*?\3/gm;
   const masked = text.replace(codePattern, (match) => {
     const idx = placeholders.length;
     placeholders.push(match);
