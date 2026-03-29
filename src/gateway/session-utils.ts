@@ -1438,6 +1438,10 @@ function needsTranscriptUsageFallback(params: {
 
 const DEFAULT_PREWARM_CONCURRENCY = 16;
 
+export function applyConfiguredSessionUsageCacheLimit(cfg: OpenClawConfig) {
+  setSessionUsageCacheMaxEntries(cfg.gateway?.sessionsList?.usageCacheMaxEntries);
+}
+
 /**
  * Pre-warm the session transcript caches (usage and title) by reading
  * transcript files at gateway startup. Runs in the background so gateway
@@ -1450,7 +1454,7 @@ export async function prewarmSessionUsageCache(params: {
   const { cfg, log } = params;
   // Apply cache limit immediately (before yielding) so early sessions.list
   // requests see the configured capacity even while prewarm is deferred.
-  setSessionUsageCacheMaxEntries(cfg.gateway?.sessionsList?.usageCacheMaxEntries);
+  applyConfiguredSessionUsageCacheLimit(cfg);
 
   // Yield to the macrotask queue so the synchronous store scan below
   // does not block early HTTP request handling. The HTTP server is

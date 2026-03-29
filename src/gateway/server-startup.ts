@@ -31,7 +31,10 @@ import {
   shouldWakeFromRestartSentinel,
 } from "./server-restart-sentinel.js";
 import { startGatewayMemoryBackend } from "./server-startup-memory.js";
-import { prewarmSessionUsageCache } from "./session-utils.js";
+import {
+  applyConfiguredSessionUsageCacheLimit,
+  prewarmSessionUsageCache,
+} from "./session-utils.js";
 
 const SESSION_LOCK_STALE_MS = 30 * 60 * 1000;
 
@@ -76,6 +79,10 @@ export async function startGatewaySidecars(params: {
   };
   logChannels: { info: (msg: string) => void; error: (msg: string) => void };
 }) {
+  // Apply the configured limit before any startup awaits so early sessions.list
+  // calls observe the operator-selected capacity immediately after gateway boot.
+  applyConfiguredSessionUsageCacheLimit(params.cfg);
+
   try {
     const stateDir = resolveStateDir(process.env);
     const sessionDirs = await resolveAgentSessionDirs(stateDir);
