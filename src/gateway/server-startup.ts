@@ -1,6 +1,9 @@
+import fs from "node:fs/promises";
+import path from "node:path";
 import { getAcpSessionManager } from "../acp/control-plane/manager.js";
 import { ACP_SESSION_IDENTITY_RENDERER_VERSION } from "../acp/runtime/session-identifiers.js";
 import { resolveOpenClawAgentDir } from "../agents/agent-paths.js";
+import { listAgentIds } from "../agents/agent-scope.js";
 import { DEFAULT_MODEL, DEFAULT_PROVIDER } from "../agents/defaults.js";
 import { loadModelCatalog } from "../agents/model-catalog.js";
 import {
@@ -16,6 +19,12 @@ import type { CliDeps } from "../cli/deps.js";
 import type { loadConfig } from "../config/config.js";
 import { resolveAgentModelPrimaryValue } from "../config/model-input.js";
 import { resolveStateDir } from "../config/paths.js";
+import {
+  applyKilledSessionEntryState,
+  loadSessionStore,
+  resolveStorePath,
+  updateSessionStore,
+} from "../config/sessions.js";
 import { startGmailWatcherWithLogs } from "../hooks/gmail-watcher-lifecycle.js";
 import {
   clearInternalHooks,
@@ -33,6 +42,55 @@ import {
 import { startGatewayMemoryBackend } from "./server-startup-memory.js";
 
 const SESSION_LOCK_STALE_MS = 30 * 60 * 1000;
+const SESSION_STORE_FILE_NAME = "sessions.json";
+
+function resolveAgentIdFromSessionsDir(sessionsDir: string): string | undefined {
+  if (path.basename(sessionsDir) !== "sessions") {
+    return undefined;
+  }
+  const agentId = path.basename(path.dirname(sessionsDir)).trim();
+  return agentId || undefined;
+}
+
+async function resolveSessionStorePathsForStartup(params: {
+  stateDir: string;
+  configuredStore?: string;
+  configuredAgentIds?: string[];
+}): Promise<string[]> {
+  const storePaths = new Set<string>();
+  const agentIds = new Set<string>();
+  const sessionDirs = await resolveAgentSessionDirs(params.stateDir);
+  for (const sessionsDir of sessionDirs) {
+    storePaths.add(path.join(sessionsDir, SESSION_STORE_FILE_NAME));
+    const agentId = resolveAgentIdFromSessionsDir(sessionsDir);
+    if (agentId) {
+      agentIds.add(agentId);
+    }
+  }
+  for (const configuredAgentId of params.configuredAgentIds ?? []) {
+    const agentId = configuredAgentId.trim();
+    if (agentId) {
+      agentIds.add(agentId);
+    }
+  }
+
+  const configuredStore = params.configuredStore?.trim();
+  if (configuredStore) {
+    if (configuredStore.includes("{agentId}")) {
+      if (agentIds.size > 0) {
+        for (const agentId of agentIds) {
+          storePaths.add(resolveStorePath(configuredStore, { agentId }));
+        }
+      } else {
+        storePaths.add(resolveStorePath(configuredStore));
+      }
+    } else {
+      storePaths.add(resolveStorePath(configuredStore));
+    }
+  }
+
+  return [...storePaths].toSorted((a, b) => a.localeCompare(b));
+}
 
 async function prewarmConfiguredPrimaryModel(params: {
   cfg: ReturnType<typeof loadConfig>;
@@ -61,6 +119,76 @@ async function prewarmConfiguredPrimaryModel(params: {
   }
 }
 
+async function reconcilePersistedRunningSessionsOnStartup(params: {
+  stateDir: string;
+  configuredStore?: string;
+  configuredAgentIds?: string[];
+  nowMs?: number;
+  log?: { warn?: (msg: string) => void };
+}): Promise<{ storesChecked: number; sessionsReconciled: number }> {
+  const nowMs = params.nowMs ?? Date.now();
+  const storePaths = await resolveSessionStorePathsForStartup({
+    stateDir: params.stateDir,
+    configuredStore: params.configuredStore,
+    configuredAgentIds: params.configuredAgentIds,
+  });
+  let storesChecked = 0;
+  let sessionsReconciled = 0;
+
+  for (const storePath of storePaths) {
+    try {
+      await fs.access(storePath);
+    } catch (err) {
+      const code = (err as { code?: string } | null)?.code;
+      if (code === "ENOENT") {
+        continue;
+      }
+      params.log?.warn?.(`skipping session startup recovery for ${storePath}: ${String(err)}`);
+      continue;
+    }
+
+    let store: ReturnType<typeof loadSessionStore>;
+    try {
+      store = loadSessionStore(storePath, { skipCache: true });
+    } catch (err) {
+      params.log?.warn?.(`skipping session startup recovery for ${storePath}: ${String(err)}`);
+      continue;
+    }
+
+    storesChecked += 1;
+    if (!Object.values(store).some((entry) => entry?.status === "running")) {
+      continue;
+    }
+
+    let reconciledInStore = 0;
+    try {
+      reconciledInStore = await updateSessionStore(storePath, (nextStore) => {
+        let reconciledCount = 0;
+        for (const entry of Object.values(nextStore)) {
+          if (!entry || entry.status !== "running") {
+            continue;
+          }
+          applyKilledSessionEntryState(entry, { nowMs, markAbortedLastRun: false });
+          reconciledCount += 1;
+        }
+        return reconciledCount;
+      });
+    } catch (err) {
+      params.log?.warn?.(`skipping session startup recovery for ${storePath}: ${String(err)}`);
+      continue;
+    }
+
+    if (reconciledInStore > 0) {
+      sessionsReconciled += reconciledInStore;
+      params.log?.warn?.(
+        `reconciled ${reconciledInStore} stale running session${reconciledInStore === 1 ? "" : "s"} on startup: ${storePath}`,
+      );
+    }
+  }
+
+  return { storesChecked, sessionsReconciled };
+}
+
 export async function startGatewaySidecars(params: {
   cfg: ReturnType<typeof loadConfig>;
   pluginRegistry: ReturnType<typeof loadOpenClawPlugins>;
@@ -75,8 +203,8 @@ export async function startGatewaySidecars(params: {
   };
   logChannels: { info: (msg: string) => void; error: (msg: string) => void };
 }) {
+  const stateDir = resolveStateDir(process.env);
   try {
-    const stateDir = resolveStateDir(process.env);
     const sessionDirs = await resolveAgentSessionDirs(stateDir);
     for (const sessionsDir of sessionDirs) {
       await cleanStaleLockFiles({
@@ -88,6 +216,17 @@ export async function startGatewaySidecars(params: {
     }
   } catch (err) {
     params.log.warn(`session lock cleanup failed on startup: ${String(err)}`);
+  }
+
+  try {
+    await reconcilePersistedRunningSessionsOnStartup({
+      stateDir,
+      configuredStore: params.cfg.session?.store,
+      configuredAgentIds: listAgentIds(params.cfg),
+      log: params.log,
+    });
+  } catch (err) {
+    params.log.warn(`session startup recovery failed: ${String(err)}`);
   }
 
   // Start Gmail watcher if configured (hooks.gmail.account).
@@ -217,4 +356,5 @@ export async function startGatewaySidecars(params: {
 
 export const __testing = {
   prewarmConfiguredPrimaryModel,
+  reconcilePersistedRunningSessionsOnStartup,
 };
