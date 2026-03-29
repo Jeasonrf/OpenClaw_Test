@@ -880,6 +880,7 @@ export const agentHandlers: GatewayRequestHandlers = {
       typeof p.timeoutMs === "number" && Number.isFinite(p.timeoutMs)
         ? Math.max(0, Math.floor(p.timeoutMs))
         : 30_000;
+    const waitDeadlineAt = Date.now() + timeoutMs;
     const hasActiveChatRun = context.chatAbortControllers.has(runId);
 
     const cachedGatewaySnapshot = readTerminalSnapshotFromGatewayDedupe({
@@ -949,25 +950,30 @@ export const agentHandlers: GatewayRequestHandlers = {
             getAgentRequestedStructuredOutputIntent(runId) === true,
           )
         ) {
-          let graceTimer: ReturnType<typeof setTimeout> | null = null;
-          const dedupeMetadata =
-            (await Promise.race([
-              dedupePromise.finally(() => {
-                if (graceTimer != null) {
-                  clearTimeout(graceTimer);
-                }
-              }),
-              new Promise<null>((resolve) => {
-                graceTimer = setTimeout(
-                  () => resolve(null),
-                  Math.max(
-                    1,
-                    Math.min(timeoutMs, AGENT_WAIT_DEDUPE_METADATA_GRACE_MS, 2_147_483_647),
-                  ),
-                );
-                graceTimer.unref?.();
-              }),
-            ])) ?? null;
+          const remainingTimeoutMs = waitDeadlineAt - Date.now();
+          let dedupeMetadata: AgentWaitTerminalSnapshot | null = null;
+          if (remainingTimeoutMs > 0) {
+            let graceTimer: ReturnType<typeof setTimeout> | null = null;
+            dedupeMetadata =
+              (await Promise.race([
+                dedupePromise.finally(() => {
+                  if (graceTimer != null) {
+                    clearTimeout(graceTimer);
+                  }
+                }),
+                new Promise<null>((resolve) => {
+                  graceTimer = setTimeout(
+                    () => resolve(null),
+                    Math.min(
+                      remainingTimeoutMs,
+                      AGENT_WAIT_DEDUPE_METADATA_GRACE_MS,
+                      2_147_483_647,
+                    ),
+                  );
+                  graceTimer.unref?.();
+                }),
+              ])) ?? null;
+          }
           snapshot = mergeAgentWaitStructuredMetadata(snapshot, dedupeMetadata);
         }
         dedupeAbortController.abort();

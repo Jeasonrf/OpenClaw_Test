@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GatewayRequestContext } from "./types.js";
 
 const waitState = vi.hoisted(() => ({
@@ -40,11 +40,16 @@ function makeContext(): GatewayRequestContext {
 
 describe("agent.wait structured metadata gating", () => {
   beforeEach(() => {
+    vi.useRealTimers();
     waitState.requestedStructuredOutput = false;
     waitState.readTerminalSnapshotFromGatewayDedupe.mockReset();
     waitState.waitForAgentJob.mockReset();
     waitState.waitForTerminalGatewayDedupe.mockReset();
     waitState.readTerminalSnapshotFromGatewayDedupe.mockReturnValue(null);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("returns plain lifecycle completions without waiting for dedupe metadata", async () => {
@@ -150,6 +155,55 @@ describe("agent.wait structured metadata gating", () => {
             arguments: '{"ok":true}',
           },
         ],
+      }),
+    );
+  });
+
+  it("caps structured metadata grace wait by the remaining timeout budget", async () => {
+    vi.useFakeTimers();
+    waitState.requestedStructuredOutput = true;
+    waitState.waitForAgentJob.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          setTimeout(
+            () =>
+              resolve({
+                status: "ok",
+                startedAt: 1,
+                endedAt: 950,
+              }),
+            950,
+          );
+        }),
+    );
+    waitState.waitForTerminalGatewayDedupe.mockImplementation(() => new Promise<null>(() => {}));
+
+    const respond = vi.fn();
+    const waitPromise = agentHandlers["agent.wait"]({
+      params: { runId: "run-budget", timeoutMs: 1_000 },
+      respond: respond as never,
+      context: makeContext(),
+      req: { type: "req", id: "req-budget", method: "agent.wait" },
+      client: null,
+      isWebchatConnect: () => false,
+    });
+
+    await vi.advanceTimersByTimeAsync(949);
+    expect(respond).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(50);
+    expect(respond).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1);
+    await waitPromise;
+
+    expect(respond).toHaveBeenCalledWith(
+      true,
+      expect.objectContaining({
+        runId: "run-budget",
+        status: "ok",
+        stopReason: undefined,
+        pendingToolCalls: undefined,
       }),
     );
   });
