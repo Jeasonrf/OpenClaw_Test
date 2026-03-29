@@ -1,5 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { resetPluginRuntimeStateForTest, setActivePluginRegistry } from "../plugins/runtime.js";
 import { getSlashCommands, helpText, parseCommand } from "./commands.js";
+import { createTestRegistry } from "../test-utils/channel-plugins.js";
+
+beforeEach(() => {
+  resetPluginRuntimeStateForTest();
+  setActivePluginRegistry(createTestRegistry([]));
+});
+
+afterEach(() => {
+  resetPluginRuntimeStateForTest();
+});
 
 describe("parseCommand", () => {
   it("normalizes aliases and keeps command args", () => {
