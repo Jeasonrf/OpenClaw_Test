@@ -27,6 +27,26 @@ describe("agent-events sequencing", () => {
     expect(getAgentRequestedStructuredOutputIntent("run-1")).toBe(true);
   });
 
+  test("retains only true structured-output intent across cleanup", async () => {
+    resetAgentRunContextForTest();
+    registerAgentRunContext("run-false", {
+      sessionKey: "main",
+      requestedStructuredOutput: false,
+    });
+    clearAgentRunContext("run-false");
+    expect(getAgentRequestedStructuredOutputIntent("run-false")).toBeUndefined();
+
+    registerAgentRunContext("run-toggle", {
+      sessionKey: "main",
+      requestedStructuredOutput: true,
+    });
+    registerAgentRunContext("run-toggle", {
+      requestedStructuredOutput: false,
+    });
+    clearAgentRunContext("run-toggle");
+    expect(getAgentRequestedStructuredOutputIntent("run-toggle")).toBeUndefined();
+  });
+
   test("maintains monotonic seq per runId", async () => {
     const seen: Record<string, number[]> = {};
     const stop = onAgentEvent((evt) => {

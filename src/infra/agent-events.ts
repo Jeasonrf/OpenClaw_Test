@@ -58,10 +58,10 @@ export function registerAgentRunContext(runId: string, context: AgentRunContext)
   const existing = state.runContextById.get(runId);
   if (!existing) {
     state.runContextById.set(runId, { ...context });
-    if (context.requestedStructuredOutput !== undefined) {
+    if (context.requestedStructuredOutput === true) {
       pruneStructuredOutputIntent();
       state.structuredOutputIntentById.set(runId, {
-        value: context.requestedStructuredOutput,
+        value: true,
         ts: Date.now(),
       });
     } else {
@@ -88,11 +88,15 @@ export function registerAgentRunContext(runId: string, context: AgentRunContext)
     existing.requestedStructuredOutput = context.requestedStructuredOutput;
   }
   if (context.requestedStructuredOutput !== undefined) {
-    pruneStructuredOutputIntent();
-    state.structuredOutputIntentById.set(runId, {
-      value: context.requestedStructuredOutput,
-      ts: Date.now(),
-    });
+    if (context.requestedStructuredOutput === true) {
+      pruneStructuredOutputIntent();
+      state.structuredOutputIntentById.set(runId, {
+        value: true,
+        ts: Date.now(),
+      });
+    } else {
+      state.structuredOutputIntentById.delete(runId);
+    }
   }
 }
 
