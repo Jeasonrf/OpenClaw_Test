@@ -58,7 +58,7 @@ export function registerAgentRunContext(runId: string, context: AgentRunContext)
   const existing = state.runContextById.get(runId);
   if (!existing) {
     state.runContextById.set(runId, { ...context });
-    if (context.requestedStructuredOutput === true) {
+    if (context.requestedStructuredOutput) {
       pruneStructuredOutputIntent();
       state.structuredOutputIntentById.set(runId, {
         value: true,
@@ -88,7 +88,7 @@ export function registerAgentRunContext(runId: string, context: AgentRunContext)
     existing.requestedStructuredOutput = context.requestedStructuredOutput;
   }
   if (context.requestedStructuredOutput !== undefined) {
-    if (context.requestedStructuredOutput === true) {
+    if (context.requestedStructuredOutput) {
       pruneStructuredOutputIntent();
       state.structuredOutputIntentById.set(runId, {
         value: true,
