@@ -591,6 +591,15 @@ describe("tts", () => {
       expect(result.hasDirective).toBe(false);
       expect(result.cleanedText).toBe(input);
     });
+
+    it("ignores TTS directives inside fenced code blocks with CRLF line endings", () => {
+      const policy = resolveModelOverridePolicy({ enabled: true, allowProvider: true });
+      const input = "```\r\n[[tts:voice=Audrey]]\r\n```\r\nafter";
+      const result = parseTtsDirectives(input, policy);
+
+      expect(result.hasDirective).toBe(false);
+      expect(result.cleanedText).toBe(input);
+    });
   });
 
   describe("summarizeText", () => {

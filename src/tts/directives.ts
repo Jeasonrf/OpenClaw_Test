@@ -43,11 +43,16 @@ function resolveDirectiveProviderConfig(
  * interpreted as active directives.
  */
 function maskCodeBlocks(text: string): { masked: string; restore: (s: string) => string } {
+  const noop = (s: string): string => s;
+  if (!text.includes("`") && !text.includes("~")) {
+    return { masked: text, restore: noop };
+  }
+
   const nonce = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
   const placeholders: string[] = [];
   // Match fenced blocks (3+ backticks/tildes with line-anchored closers) then inline spans
   const codePattern =
-    /(`{3,})[^\n]*\n[\s\S]*?\n\1|(~{3,})[^\n]*\n[\s\S]*?\n\2|``[\s\S]+?``|`[^`]+`/g;
+    /(`{3,})[^\n]*\r?\n[\s\S]*?\r?\n\1|(~{3,})[^\n]*\r?\n[\s\S]*?\r?\n\2|``[\s\S]+?``|`[^`]+`/g;
   const masked = text.replace(codePattern, (match) => {
     const idx = placeholders.length;
     placeholders.push(match);
