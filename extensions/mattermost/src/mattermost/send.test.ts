@@ -51,19 +51,23 @@ vi.mock("./accounts.js", () => ({
   resolveMattermostAccount: mockState.resolveMattermostAccount,
 }));
 
-vi.mock("./client.js", () => ({
-  createMattermostClient: mockState.createMattermostClient,
-  createMattermostDirectChannel: mockState.createMattermostDirectChannel,
-  createMattermostDirectChannelWithRetry: mockState.createMattermostDirectChannelWithRetry,
-  createMattermostPost: mockState.createMattermostPost,
-  fetchMattermostChannelByName: mockState.fetchMattermostChannelByName,
-  fetchMattermostMe: mockState.fetchMattermostMe,
-  fetchMattermostUser: mockState.fetchMattermostUser,
-  fetchMattermostUserTeams: mockState.fetchMattermostUserTeams,
-  fetchMattermostUserByUsername: mockState.fetchMattermostUserByUsername,
-  normalizeMattermostBaseUrl: mockState.normalizeMattermostBaseUrl,
-  uploadMattermostFile: mockState.uploadMattermostFile,
-}));
+vi.mock("./client.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./client.js")>();
+  return {
+    ...actual,
+    createMattermostClient: mockState.createMattermostClient,
+    createMattermostDirectChannel: mockState.createMattermostDirectChannel,
+    createMattermostDirectChannelWithRetry: mockState.createMattermostDirectChannelWithRetry,
+    createMattermostPost: mockState.createMattermostPost,
+    fetchMattermostChannelByName: mockState.fetchMattermostChannelByName,
+    fetchMattermostMe: mockState.fetchMattermostMe,
+    fetchMattermostUser: mockState.fetchMattermostUser,
+    fetchMattermostUserTeams: mockState.fetchMattermostUserTeams,
+    fetchMattermostUserByUsername: mockState.fetchMattermostUserByUsername,
+    normalizeMattermostBaseUrl: mockState.normalizeMattermostBaseUrl,
+    uploadMattermostFile: mockState.uploadMattermostFile,
+  };
+});
 
 vi.mock("../runtime.js", () => ({
   getMattermostRuntime: () => ({
