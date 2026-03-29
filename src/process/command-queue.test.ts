@@ -70,6 +70,7 @@ describe("command queue", () => {
       waitForActiveTasks,
     } = await import("./command-queue.js"));
     resetAllLanes();
+    setCommandLaneConcurrency("main", 1);
     diagnosticMocks.logLaneEnqueue.mockClear();
     diagnosticMocks.logLaneDequeue.mockClear();
     diagnosticMocks.diag.debug.mockClear();
