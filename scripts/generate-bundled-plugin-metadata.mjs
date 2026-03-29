@@ -18,6 +18,7 @@ const DEFAULT_BUNDLED_CHANNEL_ENTRY_IDS = [
   "line",
   "mattermost",
   "nextcloud-talk",
+  "qqbot",
   "signal",
   "slack",
   "synology-chat",
