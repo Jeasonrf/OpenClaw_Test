@@ -1046,6 +1046,132 @@ export const GENERATED_BUNDLED_PLUGIN_METADATA = [
     },
   },
   {
+    dirName: "databricks",
+    idHint: "databricks",
+    source: {
+      source: "./index.ts",
+      built: "index.js",
+    },
+    publicSurfaceArtifacts: ["runtime-api.js"],
+    runtimeSidecarArtifacts: ["runtime-api.js"],
+    packageName: "@openclaw/databricks",
+    packageVersion: "2026.3.27",
+    packageDescription: "Databricks read-only SQL runtime + skill pack plugin for OpenClaw.",
+    packageManifest: {
+      extensions: ["./index.ts"],
+    },
+    manifest: {
+      id: "databricks",
+      configSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          host: {
+            type: ["string", "object"],
+            description:
+              "Databricks workspace host URL (for example: https://dbc-xxxx.cloud.databricks.com).",
+          },
+          token: {
+            type: ["string", "object"],
+            description: "Databricks access token (supports secret input resolution).",
+          },
+          warehouseId: {
+            type: ["string", "object"],
+            description: "Default Databricks SQL warehouse ID for statement execution.",
+          },
+          timeoutMs: {
+            type: "number",
+            minimum: 1000,
+            maximum: 120000,
+            description: "HTTP timeout for Databricks requests in milliseconds.",
+          },
+          retryCount: {
+            type: "number",
+            minimum: 0,
+            maximum: 3,
+            description: "Retry attempts for transient Databricks request failures.",
+          },
+          pollingIntervalMs: {
+            type: "number",
+            minimum: 200,
+            maximum: 5000,
+            description: "Polling interval used while statement status is PENDING/RUNNING/QUEUED.",
+          },
+          maxPollingWaitMs: {
+            type: "number",
+            minimum: 1000,
+            maximum: 120000,
+            description: "Maximum total elapsed wait time for statement polling.",
+          },
+          allowedCatalogs: {
+            type: "array",
+            items: {
+              type: "string",
+            },
+            description: "Optional allowlist of permitted catalogs for read-only SQL.",
+          },
+          allowedSchemas: {
+            type: "array",
+            items: {
+              type: "string",
+            },
+            description: "Optional allowlist of permitted schemas for read-only SQL.",
+          },
+          readOnly: {
+            type: "boolean",
+            description: "Must stay true in this iteration. Mutating SQL operations are blocked.",
+          },
+        },
+      },
+      providerAuthEnvVars: {
+        databricks: ["DATABRICKS_HOST", "DATABRICKS_TOKEN", "DATABRICKS_WAREHOUSE_ID"],
+      },
+      skills: ["./skills"],
+      name: "Databricks",
+      description:
+        "Databricks runtime plugin with read-only SQL statement execution and skill guidance.",
+      uiHints: {
+        host: {
+          label: "Databricks Host",
+          help: "Workspace host URL, for example https://dbc-xxxx.cloud.databricks.com.",
+        },
+        token: {
+          label: "Databricks Token",
+          help: "Access token for SQL statement execution.",
+          sensitive: true,
+          placeholder: "dapi...",
+        },
+        warehouseId: {
+          label: "Warehouse ID",
+          help: "Default SQL warehouse ID used by databricks_sql_readonly.",
+        },
+        allowedCatalogs: {
+          label: "Allowed Catalogs",
+          help: "Optional read-only allowlist. When set, SQL calls must provide a catalog in this list.",
+        },
+        allowedSchemas: {
+          label: "Allowed Schemas",
+          help: "Optional read-only allowlist. When set, SQL calls must provide a schema in this list.",
+        },
+        pollingIntervalMs: {
+          label: "Polling Interval (ms)",
+          help: "Polling interval for pending/running Databricks statements.",
+        },
+        maxPollingWaitMs: {
+          label: "Max Polling Wait (ms)",
+          help: "Maximum total wait time for statement polling.",
+        },
+        readOnly: {
+          label: "Read-Only Mode",
+          help: "Must remain enabled in this iteration.",
+        },
+      },
+      contracts: {
+        tools: ["databricks_sql_readonly"],
+      },
+    },
+  },
+  {
     dirName: "deepgram",
     idHint: "deepgram",
     source: {
