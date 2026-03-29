@@ -7739,6 +7739,33 @@ export const GENERATED_BUNDLED_PLUGIN_METADATA = [
     },
   },
   {
+    dirName: "jira-cloud",
+    idHint: "jira-cloud",
+    source: {
+      source: "./index.ts",
+      built: "index.js",
+    },
+    publicSurfaceArtifacts: ["runtime-api.js"],
+    runtimeSidecarArtifacts: ["runtime-api.js"],
+    packageName: "@openclaw/jira-cloud",
+    packageVersion: "2026.3.27",
+    packageDescription: "Jira Cloud skill pack plugin for OpenClaw.",
+    packageManifest: {
+      extensions: ["./index.ts"],
+    },
+    manifest: {
+      id: "jira-cloud",
+      configSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {},
+      },
+      skills: ["./skills"],
+      name: "Jira Cloud",
+      description: "Jira Cloud skill pack for triage, planning, and release follow-up workflows.",
+    },
+  },
+  {
     dirName: "kilocode",
     idHint: "kilocode",
     source: {
