@@ -1021,7 +1021,9 @@ export const agentHandlers: GatewayRequestHandlers = {
       typeof p.timeoutMs === "number" && Number.isFinite(p.timeoutMs)
         ? Math.max(0, Math.floor(p.timeoutMs))
         : 30_000;
-    const hasActiveChatRun = context.chatAbortControllers.get(runId)?.kind === "chat";
+    const activeTrackedRun = context.chatAbortControllers.get(runId);
+    const hasActiveChatRun = activeTrackedRun?.kind === "chat";
+    const hasActiveTrackedRun = activeTrackedRun !== undefined;
 
     const cachedGatewaySnapshot = readTerminalSnapshotFromGatewayDedupe({
       dedupe: context.dedupe,
@@ -1045,9 +1047,10 @@ export const agentHandlers: GatewayRequestHandlers = {
       runId,
       timeoutMs,
       signal: lifecycleAbortController.signal,
-      // When chat.send is active with the same runId, ignore cached lifecycle
-      // snapshots so stale agent results do not preempt the active chat run.
-      ignoreCachedSnapshot: hasActiveChatRun,
+      // When any tracked run is currently active with the same runId, ignore
+      // cached lifecycle snapshots so stale agent results do not preempt the
+      // active run before its fresh lifecycle:start arrives.
+      ignoreCachedSnapshot: hasActiveTrackedRun,
     });
     const dedupePromise = waitForTerminalGatewayDedupe({
       dedupe: context.dedupe,

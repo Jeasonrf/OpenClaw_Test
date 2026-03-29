@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   loadGatewaySessionRow: vi.fn(),
   updateSessionStore: vi.fn(),
   agentCommand: vi.fn(),
+  waitForAgentJob: vi.fn(),
   registerAgentRunContext: vi.fn(),
   performGatewaySessionReset: vi.fn(),
   getLatestSubagentRunByChildSessionKey: vi.fn(),
@@ -49,6 +50,10 @@ vi.mock("../../config/sessions.js", async () => {
 vi.mock("../../commands/agent.js", () => ({
   agentCommand: mocks.agentCommand,
   agentCommandFromIngress: mocks.agentCommand,
+}));
+
+vi.mock("./agent-job.js", () => ({
+  waitForAgentJob: mocks.waitForAgentJob,
 }));
 
 vi.mock("../../config/config.js", async () => {
@@ -95,6 +100,8 @@ vi.mock("../../utils/delivery-context.js", async () => {
     normalizeSessionDeliveryFields: () => ({}),
   };
 });
+
+mocks.waitForAgentJob.mockResolvedValue(null);
 
 const makeContext = (): GatewayRequestContext =>
   ({
@@ -1208,6 +1215,43 @@ describe("gateway agent handler", () => {
       status: "ok",
       startedAt: 10,
       endedAt: 20,
+      error: undefined,
+    });
+  });
+
+  it("ignores cached lifecycle snapshots while an active agent run is in flight", async () => {
+    const runId = "run-wait-active-agent";
+    const context = makeContext();
+    context.chatAbortControllers.set(runId, createActiveRun(runId, { kind: "agent" }));
+    mocks.waitForAgentJob.mockResolvedValueOnce({
+      runId,
+      status: "ok",
+      startedAt: 200,
+      endedAt: 210,
+      ts: Date.now(),
+    });
+
+    const respond = await invokeAgentWait(
+      {
+        runId,
+        timeoutMs: 50,
+      },
+      { context },
+    );
+
+    expect(mocks.waitForAgentJob).toHaveBeenCalledWith(
+      expect.objectContaining({
+        runId,
+        timeoutMs: 50,
+        ignoreCachedSnapshot: true,
+        signal: expect.any(AbortSignal),
+      }),
+    );
+    expect(respond).toHaveBeenCalledWith(true, {
+      runId,
+      status: "ok",
+      startedAt: 200,
+      endedAt: 210,
       error: undefined,
     });
   });
